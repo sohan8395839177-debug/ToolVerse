@@ -1,0 +1,6 @@
+{
+  "name": "ToolVerse",
+  "description": "Everything You Need. One Smart Space. A multi-tool SaaS suite with 250+ registered tools, USA tax & financial calculators, developer utilities, AI workspace, and cloud sync.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

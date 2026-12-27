@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#6C4DFF" />
+  <meta name="description" content="ToolVerse — Everything You Need. One Smart Space. 250+ calculators, PDF & image tools, dev utilities, live APIs, and productivity workspaces." />
+  <title>ToolVerse — Everything You Need. One Smart Space.</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="icon.png" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Desktop Collapsible Left Sidebar -->
+    <aside class="sidebar" id="sidebar" aria-label="Primary navigation">
+      <div class="brand-row">
+        <button class="brand-btn" id="brandHomeBtn" title="Go to Home">
+          <span class="brand-logo" aria-hidden="true">
+            <svg viewBox="0 0 40 40" width="24" height="24" fill="none">
+              <rect x="4" y="9" width="20" height="20" rx="5" fill="rgba(255,255,255,0.45)"/>
+              <rect x="11" y="5" width="22" height="22" rx="6" fill="white"/>
+              <path d="M17 12h10v2.8h-3.6V23h-2.8v-8.2H17V12Z" fill="#6C4DFF"/>
+              <path d="M32 3l1.3 3.2L36.5 7.5l-3.2 1.3L32 12l-1.3-3.2L27.5 7.5l3.2-1.3L32 3Z" fill="#A78BFA"/>
+            </svg>
+          </span>
+          <span class="brand-text">
+            <strong>ToolVerse</strong>
+            <small>250 Smart Tools</small>
+          </span>
+        </button>
+        <button class="icon-btn sidebar-toggle" id="sidebarToggle" aria-label="Toggle sidebar">☰</button>
+      </div>
+
+      <nav class="nav-list" id="sidebarNav">
+        <button class="nav-item active" data-route="home"><span class="nav-ico">⌂</span><span class="nav-label">Home</span></button>
+        <button class="nav-item" data-route="explore"><span class="nav-ico">⊞</span><span class="nav-label">All Tools</span><span class="nav-pill">250</span></button>
+        <button class="nav-item" data-route="productivity"><span class="nav-ico">✓</span><span class="nav-label">Productivity Hub</span></button>
+        <button class="nav-item" data-route="ai"><span class="nav-ico">✦</span><span class="nav-label">AI Studio</span></button>
+        <button class="nav-item" data-route="favorites"><span class="nav-ico">♥</span><span class="nav-label">Favorites</span><span class="nav-pill" id="favCountBadge">0</span></button>
+        <button class="nav-item" data-route="admin"><span class="nav-ico">⚙</span><span class="nav-label">Registry Console</span></button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <button class="nav-item" id="themeToggleSidebar" aria-label="Toggle dark mode">
+          <span class="nav-ico" id="themeIconSidebar">☾</span>
+          <span class="nav-label" id="themeLabelSidebar">Dark Mode</span>
+        </button>
+        <div class="platform-badge">
+          <span class="dot-live"></span>
+          <span class="nav-label">Web + Android Synced</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Content Area -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="search-box">
+          <span class="search-ico" aria-hidden="true">⌕</span>
+          <input id="globalSearch" type="search" placeholder="Search 250+ tools (e.g., Mortgage, Tax, PDF, JSON, DNS, QR)..." aria-label="Search tools" />
+          <kbd class="search-kbd">/</kbd>
+        </div>
+        <div class="topbar-actions">
+          <button class="pill-btn hidden" id="installPwaBtn" aria-label="Install app">⬇ Install App</button>
+          <button class="icon-btn" id="themeToggleTop" aria-label="Toggle dark mode" title="Toggle theme">☾</button>
+          <button class="pill-btn primary-pill" id="openExploreTop">All 250</button>
+        </div>
+      </header>
+
+      <main class="content" id="viewRoot" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <!-- Mobile Bottom Navigation -->
+  <nav class="bottom-nav" id="bottomNav" aria-label="Mobile navigation">
+    <button class="bnav-item active" data-route="home"><span>⌂</span><small>Home</small></button>
+    <button class="bnav-item" data-route="explore"><span>⊞</span><small>Tools</small></button>
+    <button class="bnav-item" data-route="productivity"><span>✓</span><small>Tasks</small></button>
+    <button class="bnav-item" data-route="ai"><span>✦</span><small>AI</small></button>
+    <button class="bnav-item" data-route="favorites"><span>♥</span><small>Saved</small></button>
+  </nav>
+
+  <!-- Toast Snackbar -->
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="tools-data.js"></script>
+  <script src="engines.js"></script>
+  <script src="media-engines.js"></script>
+  <script src="workspaces.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,1523 @@
+# TOOLVERSE — ULTIMATE ENTERPRISE MULTI-TOOL SAAS PLATFORM
+
+## MASTER DEVELOPMENT PROMPT
+
+Build a complete, production-grade, enterprise-ready, scalable All-in-One Multi-Tool SaaS Web Application named **ToolVerse**.
+
+**Tagline:** Everything You Need. One Smart Space.
+
+**Target Market:** United States of America (USA).
+
+**Primary Goal:** Build a fully functional multi-tool platform with 250+ individually registered tools, advanced calculators, productivity utilities, developer utilities, AI-powered features, user accounts, subscriptions, billing, enterprise administration, analytics, security and scalable infrastructure.
+
+IMPORTANT: This is a real software development project, NOT a static website, landing page, clickable prototype or collection of decorative UI screens.
+
+Build the actual application with functional frontend, backend, database, APIs, processing engines, authentication, payments, automated tests and deployment configuration.
+
+---
+
+# PART 1 — ABSOLUTE DESIGN PRIORITY
+
+## 1.1 DESIGN REFERENCE RULE
+
+Use the visual design and UI/UX structure of the FIRST ToolVerse design prompt as the permanent design reference.
+
+The first prompt determines the complete visual appearance, layout, navigation, tool cards and individual tool workspaces.
+
+The second and third prompts provide additional functionality, tools, backend architecture, security, business logic and enterprise capabilities.
+
+DO NOT replace the first prompt's design with another design system.
+
+### Mandatory Brand Identity
+
+Application: ToolVerse
+
+Tagline: Everything You Need. One Smart Space.
+
+Logo:
+- Geometric layered squares.
+- Subtle letter T.
+- Small spark symbol.
+- Premium, recognizable brand identity.
+
+Primary color: #6C4DFF
+
+Secondary color: #3B82F6
+
+Light background: #F7F8FC
+
+Light surfaces: #FFFFFF
+
+Dark theme background: #101322
+
+Dark elevated surfaces: #191D30
+
+Typography: Inter or equivalent modern sans-serif.
+
+Card radius: 16px–20px.
+
+Buttons: Rounded, professional, consistent.
+
+Design language:
+- Premium SaaS.
+- Modern and minimal.
+- Elegant purple-blue accents.
+- Subtle gradients.
+- Clean white surfaces.
+- Soft shadows.
+- Thin borders.
+- Professional typography.
+- Consistent spacing.
+- Accessible contrast.
+- Smooth micro-interactions.
+- Premium line icons.
+
+Support both light and dark modes.
+
+Do not use a completely different white-and-royal-blue redesign from other specifications.
+
+Preserve the original purple-blue ToolVerse identity across every page, including admin, billing, calculator and settings interfaces.
+
+## 1.2 ORIGINAL TOOL LAYOUT MUST REMAIN
+
+The Home Dashboard and All Tools Explorer must follow the first prompt's design.
+
+Desktop:
+- Collapsible left sidebar.
+- Top navigation header.
+- Universal search.
+- Theme switcher.
+- Notification bell.
+- User profile menu.
+- Responsive multi-column tool grids.
+
+Mobile:
+- Compact header.
+- Full-width search.
+- Two-column tool cards where appropriate.
+- Fixed bottom navigation.
+- Touch-friendly controls.
+
+Tool cards:
+- Icon.
+- Tool name.
+- Short description.
+- Category label.
+- Favorite button.
+- Hover and focus states.
+
+Individual tool workspaces:
+- Breadcrumb navigation.
+- Tool title.
+- Description.
+- Favorite control.
+- Input panel.
+- Settings.
+- Primary action.
+- Processing state.
+- Result panel.
+- Download and copy actions.
+- Related tools.
+- Privacy notice.
+
+Never cram all 250+ tools onto the home screen.
+
+Use categories, search, filters, favorites and dedicated tool pages.
+
+---
+
+# PART 2 — PLATFORM ARCHITECTURE
+
+Build a modular, maintainable architecture.
+
+Recommended technology:
+
+Frontend:
+- Next.js with App Router.
+- React.
+- TypeScript.
+- Tailwind CSS.
+- Accessible reusable UI components.
+- React Hook Form.
+- Zod validation.
+- TanStack Query where appropriate.
+
+Backend:
+- Python FastAPI.
+- REST APIs.
+- Pydantic.
+- SQLAlchemy.
+- Alembic migrations.
+
+Database:
+- PostgreSQL.
+
+Cache and background processing:
+- Redis.
+- Celery or equivalent background workers.
+
+File storage:
+- S3-compatible object storage.
+- Secure temporary processing storage.
+- Automatic cleanup.
+
+Payments:
+- Stripe Checkout.
+- Stripe Customer Portal.
+- Verified Stripe webhooks.
+
+Authentication:
+- Secure session-based authentication.
+- Google OAuth.
+- Email verification.
+- Password recovery.
+- MFA.
+
+AI:
+- Configurable AI provider integration.
+- Provider abstraction.
+- Usage metering.
+- Credit limits.
+
+Infrastructure:
+- Docker.
+- CI/CD.
+- CDN.
+- Infrastructure as Code.
+- Development, staging and production environments.
+
+Use a modular monolith initially, with independently scalable workers and clearly separated domain modules. Avoid premature microservices.
+
+Architecture must support horizontal scaling after realistic load testing.
+
+---
+
+# PART 3 — COMPLETE TOOLVERSE TOOL DIRECTORY
+
+Create at least 250 individually registered, unique tools.
+
+Target: 15+ major categories.
+
+Every tool must have:
+- Unique ID.
+- Unique slug.
+- Name.
+- Category.
+- Description.
+- Icon.
+- Processing type.
+- Access level.
+- Input schema.
+- Validation rules.
+- Processing handler.
+- Output schema.
+- Error handling.
+- Enabled status.
+- SEO metadata.
+- Unit tests.
+
+Do not inflate tool counts using duplicate names or slightly renamed tools.
+
+## CATEGORY A — PDF & DOCUMENT TOOLS
+
+1. PDF Merge
+2. PDF Split
+3. PDF Compressor
+4. PDF to JPG
+5. JPG to PDF
+6. PDF Rotate
+7. PDF Watermark
+8. PDF Page Numbering
+9. PDF Editor
+10. PDF Signer
+11. PDF Unlocker
+12. PDF Protect
+13. Word to PDF
+14. Excel to PDF
+15. PowerPoint to PDF
+16. PDF to Word
+17. PDF Preview
+18. Document Scanner
+19. PDF Page Extractor
+20. PDF Organizer
+
+## CATEGORY B — IMAGE & PHOTO TOOLS
+
+21. Image Compressor
+22. Image Resizer
+23. Image Cropper
+24. JPG to PNG
+25. PNG to JPG
+26. WebP Converter
+27. Background Remover
+28. Image Color Picker
+29. Image Metadata Viewer
+30. Image to PDF
+31. Image Upscaler
+32. Image Rotator
+33. Image Watermark
+34. Blur Image
+35. Photo Filters
+36. Image Collage Maker
+37. Meme Generator
+38. Favicon Generator
+39. Screenshot Editor
+40. Image Format Converter
+
+## CATEGORY C — VIDEO & AUDIO TOOLS
+
+41. Video Compressor
+42. Video to MP3
+43. Audio Cutter
+44. Audio Converter
+45. GIF Maker
+46. Voice Recorder
+47. Video Trimmer
+48. Video Merger
+49. Audio Merger
+50. Video Resizer
+51. Video Thumbnail Maker
+52. MP4 Converter
+53. WAV Converter
+54. MP3 Converter
+55. Media Metadata Viewer
+
+## CATEGORY D — BASIC CALCULATORS
+
+56. Basic Calculator
+57. Scientific Calculator
+58. Percentage Calculator
+59. Fraction Calculator
+60. Average Calculator
+61. Ratio Calculator
+62. Proportion Calculator
+63. Rounding Calculator
+64. Square Root Calculator
+65. Exponent Calculator
+66. Prime Number Checker
+67. Random Number Calculator
+
+## CATEGORY E — FINANCIAL CALCULATORS
+
+68. Loan Calculator
+69. Mortgage Calculator
+70. EMI Calculator
+71. Auto Loan Calculator
+72. Personal Loan Calculator
+73. Credit Card Payoff Calculator
+74. Interest Calculator
+75. Compound Interest Calculator
+76. Simple Interest Calculator
+77. Savings Calculator
+78. Retirement Calculator
+79. 401(k) Calculator
+80. Roth IRA Calculator
+81. Investment Return Calculator
+82. ROI Calculator
+83. Stock Profit Calculator
+84. Dividend Calculator
+85. Net Worth Calculator
+86. Budget Calculator
+87. Debt Payoff Calculator
+
+## CATEGORY F — USA TAX & PAYROLL
+
+88. US Income Tax Calculator
+89. Federal Tax Calculator
+90. State Tax Calculator
+91. Sales Tax Calculator
+92. Property Tax Calculator
+93. Capital Gains Tax Calculator
+94. Payroll Tax Calculator
+95. Paycheck Calculator
+96. Hourly to Salary Calculator
+97. Salary to Hourly Calculator
+98. Overtime Pay Calculator
+99. Self-Employment Tax Calculator
+100. Social Security Tax Calculator
+101. Medicare Tax Calculator
+102. Tip Calculator
+
+## CATEGORY G — BUSINESS & REAL ESTATE
+
+103. Business Profit Calculator
+104. Profit Margin Calculator
+105. Markup Calculator
+106. Break-Even Calculator
+107. Business Loan Calculator
+108. Cash Flow Calculator
+109. Revenue Calculator
+110. Operating Margin Calculator
+111. Commission Calculator
+112. Invoice Calculator
+113. Real Estate Commission Calculator
+114. Rental Yield Calculator
+115. Cap Rate Calculator
+116. House Affordability Calculator
+117. Down Payment Calculator
+118. Closing Cost Calculator
+119. Mortgage Refinance Calculator
+120. Amortization Calculator
+
+## CATEGORY H — HEALTH & FITNESS
+
+121. BMI Calculator
+122. BMR Calculator
+123. Calorie Calculator
+124. TDEE Calculator
+125. Ideal Weight Calculator
+126. Body Fat Calculator
+127. Water Intake Calculator
+128. Protein Calculator
+129. Macro Calculator
+130. Pace Calculator
+131. Running Speed Calculator
+132. Pregnancy Due Date Calculator
+133. Sleep Calculator
+134. Heart Rate Zone Calculator
+
+Display appropriate health disclaimers. Never present estimates as medical diagnoses.
+
+## CATEGORY I — DATE & TIME
+
+135. Age Calculator
+136. Date Difference Calculator
+137. Days Between Dates
+138. Business Days Calculator
+139. Countdown Timer
+140. Time Zone Converter
+141. World Clock
+142. Meeting Planner
+143. Working Hours Calculator
+144. Birthday Calculator
+145. Week Number Calculator
+146. Calendar Generator
+147. Unix Timestamp Converter
+
+## CATEGORY J — UNIT & CONVERSION
+
+148. Length Converter
+149. Weight Converter
+150. Temperature Converter
+151. Area Converter
+152. Volume Converter
+153. Speed Converter
+154. Distance Converter
+155. Pressure Converter
+156. Energy Converter
+157. Power Converter
+158. Data Storage Converter
+159. Cooking Measurement Converter
+160. US to Metric Converter
+161. Metric to US Converter
+
+## CATEGORY K — TEXT & WRITING
+
+162. Word Counter
+163. Character Counter
+164. Case Converter
+165. Text Cleaner
+166. Remove Duplicate Lines
+167. Lorem Ipsum Generator
+168. Text Diff Checker
+169. Grammar Checker
+170. Writing Assistant
+171. Text Summarizer
+172. Translator
+173. Sentence Counter
+174. Reading Time Calculator
+175. Keyword Counter
+176. Text Reverser
+
+## CATEGORY L — DEVELOPER TOOLS
+
+177. JSON Formatter
+178. JSON Validator
+179. Base64 Encoder
+180. Base64 Decoder
+181. URL Encoder
+182. URL Decoder
+183. HTML Formatter
+184. CSS Formatter
+185. JavaScript Formatter
+186. Regex Tester
+187. UUID Generator
+188. Hash Generator
+189. QR Code Generator
+190. Color Converter
+191. Markdown Previewer
+192. SQL Formatter
+193. XML Formatter
+194. YAML Validator
+195. JWT Decoder
+196. Timestamp Converter
+
+## CATEGORY M — QR, SECURITY & GENERATORS
+
+197. QR Code Maker
+198. Barcode Reader
+199. Password Generator
+200. Password Strength Checker
+201. Random Number Generator
+202. Random String Generator
+203. Color Palette Generator
+204. Secure Token Generator
+205. PIN Generator
+206. Username Generator
+207. Fake Data Generator
+
+## CATEGORY N — PRODUCTIVITY
+
+208. Notes
+209. To-Do List
+210. Reminders
+211. Stopwatch
+212. Pomodoro Timer
+213. Habit Tracker
+214. Calendar
+215. Task Planner
+216. Meeting Notes
+217. Checklist Maker
+218. Daily Planner
+219. Saved Items
+220. Time Tracker
+
+## CATEGORY O — AI TOOLS
+
+221. AI Writing Assistant
+222. Text Summarizer
+223. Grammar Rewriter
+224. Idea Generator
+225. Email Drafting Assistant
+226. Translation Assistant
+227. Blog Outline Generator
+228. Social Media Caption Generator
+229. Resume Assistant
+230. Product Description Generator
+231. Business Name Generator
+232. Content Rewriter
+
+## CATEGORY P — ADDITIONAL BUSINESS & CREATOR TOOLS
+
+233. Invoice Generator
+234. Business Name Checker
+235. Profit and Loss Generator
+236. Sales Commission Calculator
+237. Hourly Rate Calculator
+238. Freelance Rate Calculator
+239. Etsy Fee Calculator
+240. eBay Fee Calculator
+241. Amazon Seller Fee Calculator
+242. YouTube Revenue Calculator
+243. Social Media Engagement Calculator
+244. Website ROI Calculator
+245. UTM Builder
+246. Meta Tag Generator
+247. Open Graph Previewer
+248. Robots.txt Generator
+249. Sitemap Generator
+250. Website Screenshot Tool
+
+The registry must verify that at least 250 unique enabled tool records exist.
+
+Tools requiring external integrations must show accurate availability labels. Do not present a coming-soon feature as functional.
+
+---
+
+# PART 4 — HOME DASHBOARD
+
+Implement the complete original dashboard.
+
+Header:
+- ToolVerse logo.
+- Universal search.
+- Ctrl + K shortcut.
+- Theme toggle.
+- Notification bell.
+- Profile avatar.
+
+Greeting:
+Welcome to ToolVerse!
+
+Subtitle:
+Your everyday tools, all in one place.
+
+Hero:
+One Hub. Endless Possibilities.
+
+Description:
+Everything you need to calculate, convert, create, analyze and get work done — all from one smart workspace.
+
+CTA:
+Explore All Tools.
+
+Quick statistics:
+- 250+ Tools.
+- 15+ Categories.
+- Fast Processing.
+
+Dashboard sections:
+1. Popular Tools.
+2. Trending Tools.
+3. Recently Used.
+4. Favorite Tools.
+5. New Tools.
+6. Recommended Tools.
+7. Browse Categories.
+8. Recently Viewed Calculators.
+
+Include new-user empty states and onboarding.
+
+Keep the layout elegant and uncluttered.
+
+---
+
+# PART 5 — ALL TOOLS EXPLORER
+
+Create a fully functional tool directory.
+
+Features:
+- Search autocomplete.
+- Live search.
+- Category filters.
+- Popular filter.
+- Recently Added filter.
+- Favorites filter.
+- Sort by name.
+- Sort by popularity.
+- Sort by newest.
+- Grid/list toggle.
+- Pagination or load more.
+- Tool count.
+- Empty search state.
+- Clear filters.
+
+Search must operate on the actual central tool registry.
+
+All cards must link to individual tool routes.
+
+---
+
+# PART 6 — INDIVIDUAL TOOL WORKSPACE ENGINE
+
+Build a reusable tool workspace system.
+
+Every tool page must support:
+- Breadcrumb.
+- Tool heading.
+- Description.
+- Favorite button.
+- Relevant input controls.
+- Upload panel where required.
+- Settings.
+- Validation.
+- Action button.
+- Loading state.
+- Processing progress when measurable.
+- Result panel.
+- Success and error states.
+- Copy.
+- Download.
+- Reset.
+- Related tools.
+- Privacy notice.
+
+Create complete working implementations for:
+
+1. PDF Compressor.
+2. Image Resizer.
+3. QR Code Generator.
+4. JSON Formatter.
+5. Scientific Calculator.
+6. Mortgage Calculator.
+7. US Income Tax Calculator.
+8. Loan Calculator.
+9. BMI Calculator.
+10. Unit Converter.
+
+All other registered tools must use their correct processing handlers, or be explicitly marked as coming soon or unavailable.
+
+Never simulate completed operations.
+
+---
+
+# PART 7 — ADVANCED CALCULATOR ENGINE
+
+Build a reusable calculator engine.
+
+Features:
+- Input schema.
+- Input validation.
+- Formula definitions.
+- Calculation functions.
+- Decimal precision.
+- Rounding configuration.
+- Multiple scenarios.
+- Side-by-side comparison.
+- Interactive charts.
+- Formula explanations.
+- Assumptions.
+- Limitations.
+- Preset examples.
+- Basic and advanced modes.
+- Save results.
+- Calculation history.
+- PDF export.
+- CSV export.
+- Excel export.
+- Print-friendly reports.
+- Copy and share.
+
+Each calculator must have independently tested calculation logic.
+
+Use established mathematical and financial conventions.
+
+Do not use placeholder formulas.
+
+For financial projections, disclose assumptions and distinguish estimates from guaranteed outcomes.
+
+---
+
+# PART 8 — USA MARKET CALCULATION ENGINE
+
+Set regional defaults:
+
+Language: English (US)
+
+Currency: USD
+
+Date format: MM/DD/YYYY
+
+Default units: US customary.
+
+Support all 50 states.
+
+Implement:
+- Federal income tax.
+- State income tax.
+- FICA.
+- Social Security.
+- Medicare.
+- Sales tax.
+- Property tax.
+- Capital gains tax.
+- Payroll calculations.
+- Mortgage conventions.
+- 401(k).
+- Traditional IRA.
+- Roth IRA.
+
+Tax requirements:
+- Versioned tax-year data.
+- Filing status.
+- Applicable deductions.
+- Effective dates.
+- Jurisdiction-specific configuration.
+- Official source references.
+- Last-updated timestamp.
+- Historical rates.
+- Regression tests.
+
+Never invent tax brackets, rates, thresholds or deductions.
+
+Use verified official government data or a maintained tax-data provider.
+
+Clearly display tax year, filing status and assumptions.
+
+---
+
+# PART 9 — USER AUTHENTICATION
+
+Implement:
+- Registration.
+- Login.
+- Google Sign In.
+- Email verification.
+- Forgot password.
+- Secure password reset.
+- Profile settings.
+- Logout.
+- Account deletion.
+- MFA.
+- Protected routes.
+- Session management.
+
+Allow guests to access eligible free browser-based tools without mandatory registration.
+
+Use secure password hashing with Argon2id or bcrypt.
+
+Implement login rate limiting and brute-force protection.
+
+---
+
+# PART 10 — USER DASHBOARD
+
+Create an advanced authenticated user dashboard.
+
+Include:
+- Profile overview.
+- Activity timeline.
+- Favorite tools.
+- Recently used tools.
+- Saved calculator reports.
+- Custom tool collections.
+- Usage limits.
+- Membership details.
+- Renewal information.
+- Billing history.
+- Saved files where enabled.
+- Notification preferences.
+- Login history.
+- Session management.
+- MFA settings.
+- Personal data export.
+- Account deletion.
+
+Keep sensitive content private.
+
+Never expose private file contents in history previews by default.
+
+---
+
+# PART 11 — SUBSCRIPTION & BILLING SYSTEM
+
+Implement three subscription plans.
+
+FREE:
+$0/month.
+
+Features:
+- Core tools.
+- Standard limits.
+- Basic file limits.
+- Local browser processing.
+- Basic history.
+- Limited AI credits where enabled.
+
+TOOLVERSE PRO:
+$4.99/month.
+$39.99/year.
+
+Features:
+- Higher processing allowances.
+- Batch processing.
+- Larger supported files.
+- Advanced tools.
+- Cloud sync.
+- Extended history.
+- Premium AI credits.
+- Priority processing where supported.
+
+TOOLVERSE BUSINESS:
+$14.99/month.
+$119.99/year.
+
+Features:
+- Pro features.
+- Team workspaces.
+- Team member management.
+- Shared tools.
+- Higher usage allowances.
+- Advanced analytics.
+- Team billing.
+- Priority support.
+
+Additional optional monetization:
+- 7-Day Pass.
+- Coupons.
+- Promotions.
+- Referral program.
+- Affiliate commissions.
+
+Build:
+- Pricing page.
+- Monthly/yearly toggle.
+- Pricing comparison.
+- Upgrade.
+- Downgrade.
+- Cancellation.
+- Renewal management.
+- Payment method management.
+- Billing history.
+- Invoice download.
+- Grace periods.
+- Failed payment recovery.
+- Refund workflow.
+
+Use Stripe Checkout and Customer Portal.
+
+Enforce subscription permissions on the backend.
+
+Verify Stripe webhook signatures.
+
+Use idempotency for payment processing.
+
+Never store raw card details.
+
+Never fake payment success.
+
+---
+
+# PART 12 — NOTIFICATION CENTER
+
+Create a polished notification dropdown.
+
+Include:
+- Processing completed.
+- New tools added.
+- Subscription updates.
+- Usage limit alerts.
+- Security alerts.
+- Payment confirmations.
+- Renewal reminders.
+
+Actions:
+- Mark as read.
+- Mark all as read.
+- Delete notification.
+- View all notifications.
+
+Implement notification preferences and reliable persistence.
+
+---
+
+# PART 13 — ADMIN DASHBOARD
+
+Create a separate protected admin application.
+
+Roles:
+- Super Admin.
+- Admin.
+- Manager.
+- Editor.
+- Support Agent.
+
+Admin features:
+
+Overview:
+- Total users.
+- Active users.
+- Active subscriptions.
+- Revenue.
+- MRR.
+- ARR.
+- Tool usage.
+- Processing jobs.
+- Failed jobs.
+
+Management:
+- User management.
+- Tool registry.
+- Category management.
+- Formula configuration.
+- Subscription management.
+- Payment management.
+- Coupons.
+- Promotions.
+- Affiliate management.
+- Feedback management.
+- Email campaigns.
+- Notifications.
+- Advertising.
+- Feature flags.
+- SEO management.
+- Content management.
+- API configuration.
+- Usage limits.
+
+Operations:
+- System health.
+- Audit logs.
+- Background jobs.
+- Error reports.
+- Database backup workflows.
+- Restore workflows.
+
+All privileged actions must be enforced and audited on the backend.
+
+Never expose admin controls to ordinary users.
+
+Require explicit confirmation for destructive operations.
+
+---
+
+# PART 14 — ADVANCED ENTERPRISE FEATURES
+
+Implement:
+
+- Custom 404 page.
+- Custom 403 page.
+- Custom 500 page.
+- Maintenance page.
+- Global autocomplete search.
+- Breadcrumb navigation.
+- Sticky responsive navigation.
+- Loading skeletons.
+- Cookie consent.
+- Newsletter subscription.
+- Contact forms.
+- Spam protection.
+- Support center.
+- Feedback system.
+- Recently viewed calculators.
+- Social sharing.
+- Branded transactional email templates.
+- Professional favicon.
+- Open Graph images.
+- About page.
+- Contact page.
+- Help Center.
+- Legal pages.
+
+Optional PWA installation.
+
+---
+
+# PART 15 — EMAIL & COMMUNICATION
+
+Use a transactional email provider such as Resend or Amazon SES.
+
+Implement:
+- Welcome email.
+- Verification email.
+- Password reset.
+- Payment confirmation.
+- Invoice delivery.
+- Renewal reminders.
+- Cancellation confirmation.
+- Failed payment alerts.
+- Security alerts.
+- Support ticket updates.
+
+Implement delivery tracking, retries and unsubscribe preferences for marketing email.
+
+---
+
+# PART 16 — SEO & GROWTH ENGINE
+
+Every tool must have:
+- Unique title.
+- Meta description.
+- SEO-friendly URL.
+- Canonical URL.
+- Structured data where appropriate.
+- FAQ section.
+- Related tools.
+- Breadcrumb metadata.
+- Open Graph metadata.
+
+Implement:
+- XML sitemap.
+- Sitemap index.
+- Robots.txt.
+- Internal linking.
+- Blog CMS.
+- Educational content.
+- Google Analytics 4 integration.
+- Google Search Console integration.
+- Core Web Vitals monitoring.
+
+Do not generate duplicate SEO content across tools.
+
+---
+
+# PART 17 — SECURITY & PRIVACY
+
+Follow OWASP security practices.
+
+Implement:
+- HTTPS.
+- Secure cookies.
+- Session protection.
+- CSRF protection.
+- XSS prevention.
+- SQL injection prevention.
+- Server-side validation.
+- Rate limiting.
+- Secure file uploads.
+- File type verification.
+- File size limits.
+- Malware scanning where appropriate.
+- Encryption for sensitive information.
+- Managed secrets.
+- API authentication.
+- RBAC.
+- Admin MFA.
+- Audit logging.
+- Stripe webhook verification.
+- Security monitoring.
+
+Privacy:
+- Data minimization.
+- Configurable retention.
+- Temporary file cleanup.
+- Personal data export.
+- Account deletion.
+- Access and correction workflows.
+- CCPA/CPRA compliance review.
+- Transparent cookie preferences.
+
+Do not retain uploaded content unnecessarily.
+
+---
+
+# PART 18 — PERFORMANCE & SCALABILITY
+
+Build for growth while measuring actual system capacity.
+
+Implement:
+- CDN.
+- Redis caching.
+- PostgreSQL indexing.
+- Connection pooling.
+- Background workers.
+- Queue monitoring.
+- Optimized API responses.
+- Image optimization.
+- Lazy loading.
+- Code splitting.
+- SSR and static rendering.
+- Horizontal scaling.
+- Load balancing.
+- Autoscaling configuration.
+- Search optimization.
+
+Design the architecture to support 100,000+ users as a scalability objective.
+
+Do not claim that capacity is verified until realistic load tests have passed.
+
+---
+
+# PART 19 — ACCESSIBILITY
+
+Target WCAG 2.2 AA.
+
+Implement:
+- Keyboard navigation.
+- Screen reader support.
+- Semantic HTML.
+- Accessible labels.
+- Proper ARIA attributes.
+- Visible focus states.
+- Accessible dialogs.
+- High-contrast text.
+- Accessible charts.
+- Responsive tables.
+- Touch-friendly controls.
+
+---
+
+# PART 20 — LEGAL & TRUST PAGES
+
+Create:
+- About Us.
+- Contact Us.
+- Privacy Policy.
+- Terms of Service.
+- Cookie Policy.
+- Financial Disclaimer.
+- Health Disclaimer.
+- Refund Policy.
+- Cancellation Policy.
+- Accessibility Statement.
+- Data Deletion Policy.
+- Acceptable Use Policy.
+- Affiliate Disclosure where applicable.
+
+Legal content must undergo appropriate review before publication.
+
+Do not claim compliance certifications that have not been obtained.
+
+---
+
+# PART 21 — DATABASE ARCHITECTURE
+
+Create normalized PostgreSQL schemas and migrations.
+
+Required entities include:
+
+- users
+- user_profiles
+- user_sessions
+- user_mfa
+- roles
+- permissions
+- role_permissions
+- user_roles
+- categories
+- tools
+- tool_versions
+- tool_usage
+- favorites
+- recent_tools
+- calculation_history
+- saved_reports
+- uploaded_files
+- processing_jobs
+- job_events
+- subscriptions
+- subscription_items
+- plans
+- payments
+- invoices
+- payment_methods_metadata
+- stripe_events
+- usage_quotas
+- usage_records
+- notifications
+- notification_preferences
+- teams
+- team_members
+- coupons
+- referrals
+- affiliates
+- support_tickets
+- feedback
+- email_events
+- audit_logs
+- tax_data_versions
+- tax_jurisdictions
+- tax_brackets
+- feature_flags
+- application_settings
+
+Use appropriate:
+- Foreign keys.
+- Unique constraints.
+- Indexes.
+- Transactions.
+- Timestamps.
+- Soft deletion where justified.
+- Data retention policies.
+
+Never store raw payment card information.
+
+---
+
+# PART 22 — CENTRAL TOOL REGISTRY
+
+Create one centralized source of truth for all tools.
+
+Suggested registry interface:
+
+Tool:
+- id
+- slug
+- name
+- categoryId
+- description
+- icon
+- processingType
+- accessLevel
+- inputSchema
+- outputSchema
+- validationRules
+- handler
+- enabled
+- version
+- seoMetadata
+
+Processing types:
+- Browser.
+- API.
+- Background Job.
+- AI API.
+- External Integration.
+
+Build reusable registration, discovery, validation and execution mechanisms.
+
+The same registry must power:
+- Home dashboard.
+- Search.
+- All Tools.
+- Categories.
+- Favorites.
+- Admin management.
+- Related tools.
+- SEO pages.
+
+Do not separately hardcode the tool directory in different pages.
+
+---
+
+# PART 23 — QUALITY ASSURANCE
+
+Implement automated tests.
+
+Required testing:
+
+1. Unit tests for every calculator.
+2. Formula accuracy tests.
+3. Tax regression tests.
+4. Tool registry uniqueness tests.
+5. API integration tests.
+6. Authentication tests.
+7. Authorization tests.
+8. File processing tests.
+9. Stripe webhook tests.
+10. Subscription lifecycle tests.
+11. Frontend component tests.
+12. End-to-end tests.
+13. Mobile responsive tests.
+14. Accessibility tests.
+15. Security tests.
+16. Performance tests.
+17. Load tests.
+
+Use Playwright for end-to-end testing.
+
+Use Pytest for backend testing.
+
+Use appropriate frontend unit-testing tools.
+
+---
+
+# PART 24 — DEPLOYMENT & DEVOPS
+
+Provide:
+- Dockerfiles.
+- Docker Compose.
+- Environment configuration template.
+- Database migrations.
+- CI/CD pipeline.
+- GitHub Actions.
+- Development environment.
+- Staging environment.
+- Production environment.
+- Secret management.
+- Health checks.
+- Monitoring.
+- Logging.
+- Error tracking.
+- Automated backups.
+- Backup restoration tests.
+- Rollback procedures.
+- OpenAPI documentation.
+- Infrastructure as Code.
+- Production deployment guide.
+
+Provide a complete README.
+
+Never expose real API keys or credentials.
+
+Clearly list every external service requiring configuration.
+
+---
+
+# PART 25 — EXECUTION PLAN
+
+Develop in the following phases.
+
+PHASE 1:
+Brand identity, design system, typography, colors, reusable components, responsive sidebar and navigation.
+
+PHASE 2:
+Home dashboard and All Tools Explorer following the FIRST PROMPT'S EXACT DESIGN DIRECTION.
+
+PHASE 3:
+Tool registry with 250+ unique tool records and 15+ categories.
+
+PHASE 4:
+Universal search, filters, favorites, history and notifications.
+
+PHASE 5:
+Reusable individual tool workspace.
+
+PHASE 6:
+Implement PDF Compressor, Image Resizer, QR Generator and JSON Formatter.
+
+PHASE 7:
+Implement scientific, financial, business and unit calculators.
+
+PHASE 8:
+Implement USA-specific tax and payroll calculation engine.
+
+PHASE 9:
+User accounts, authentication, profile and dashboard.
+
+PHASE 10:
+Stripe subscriptions, pricing and billing management.
+
+PHASE 11:
+Enterprise admin dashboard and RBAC.
+
+PHASE 12:
+AI integrations, productivity features and external APIs.
+
+PHASE 13:
+SEO, email, analytics and legal pages.
+
+PHASE 14:
+Security, accessibility, optimization and scalability.
+
+PHASE 15:
+Automated testing, deployment and production verification.
+
+---
+
+# PART 26 — STRICT DEVELOPMENT RULES
+
+1. Never stop at a landing page.
+2. Never deliver static mockups as a finished product.
+3. Never use decorative buttons without functionality.
+4. Never fake file-processing success.
+5. Never invent calculator formulas.
+6. Never invent USA tax rates.
+7. Never fake Stripe payment success.
+8. Never expose secrets in frontend code.
+9. Never bypass backend subscription checks.
+10. Never expose admin functionality to normal users.
+11. Never count duplicate tools as separate tools.
+12. Never mark unavailable integrations as completed.
+13. Never claim production readiness without testing.
+14. Preserve the FIRST PROMPT'S UI/UX DESIGN.
+15. Use the second and third prompts for functionality and enterprise expansion.
+16. Maintain consistent design across all pages.
+17. Keep browser-based tools private and local whenever practical.
+18. Use secure server-side processing for operations requiring it.
+19. Make every tool independently testable.
+20. Maintain clean, modular and documented code.
+
+If a feature requires credentials, an external provider or deployment infrastructure, build the integration interface, document the dependency and clearly mark its actual configuration status.
+
+Do not silently substitute fake functionality.
+
+---
+
+# PART 27 — REQUIRED FINAL DELIVERABLES
+
+Deliver the following:
+
+1. Complete ToolVerse web application.
+2. Premium responsive UI based on the first prompt.
+3. 250+ unique registered tools.
+4. 15+ categories.
+5. Functional universal search.
+6. Functional favorites and history.
+7. Reusable tool workspace.
+8. Working priority tools.
+9. Advanced calculator engine.
+10. USA tax and financial calculator infrastructure.
+11. User authentication.
+12. User dashboard.
+13. Free, Pro and Business subscriptions.
+14. Stripe integration.
+15. Enterprise admin dashboard.
+16. Notification system.
+17. AI integration architecture.
+18. Secure backend.
+19. PostgreSQL database.
+20. Background processing system.
+21. SEO infrastructure.
+22. Analytics.
+23. Transactional emails.
+24. Accessibility implementation.
+25. Automated testing.
+26. Docker deployment.
+27. README.
+28. Environment configuration template.
+29. API documentation.
+30. Production deployment checklist.
+
+---
+
+# PART 28 — FINAL VERIFICATION REPORT
+
+Before declaring the application complete, execute critical user journeys:
+
+USER JOURNEY:
+- Open ToolVerse.
+- Search for a tool.
+- Open a tool.
+- Enter valid data.
+- Execute the actual operation.
+- View results.
+- Download or copy results.
+- Add tool to favorites.
+- Check usage history.
+
+FILE PROCESSING:
+- Upload a valid file.
+- Validate file size and format.
+- Process it.
+- Download the output.
+- Verify cleanup.
+
+CALCULATOR:
+- Enter test values.
+- Calculate.
+- Compare with known expected results.
+- Verify rounding and assumptions.
+
+ACCOUNT:
+- Register.
+- Verify email.
+- Log in.
+- Update profile.
+- Reset password.
+- Log out.
+
+BILLING:
+- Select a plan.
+- Open Stripe Checkout.
+- Complete a test payment.
+- Verify webhook.
+- Confirm entitlement.
+- Cancel or change subscription.
+- Verify updated subscription state.
+
+ADMIN:
+- Authenticate with an authorized admin account.
+- Verify permissions.
+- Update tool availability.
+- Inspect audit logs.
+- Confirm normal users cannot access admin routes.
+
+FINAL REPORT MUST INCLUDE:
+
+- Completed features.
+- Partially completed features.
+- Unimplemented features.
+- Registered unique tool count.
+- Enabled functional tool count.
+- Category count.
+- Automated test results.
+- Calculator accuracy results.
+- Security test results.
+- Performance and load test results.
+- Known limitations.
+- External API dependencies.
+- Deployment instructions.
+- Production readiness assessment.
+
+Never mark a feature complete merely because its UI exists.
+
+Only report functionality verified through actual execution and tests.
+
+# START DEVELOPMENT NOW
+
+Start with PHASE 1.
+
+First establish the original ToolVerse design system, then implement the Home Dashboard and All Tools Explorer.
+
+The visual layout must follow the FIRST ToolVerse UI/UX PROMPT.
+
+After completing each phase:
+1. Show the working preview.
+2. Explain implemented functionality.
+3. Run relevant tests.
+4. Fix errors.
+5. Report verified results.
+6. Continue to the next phase.
+
+Do not attempt to generate the entire application as one unstructured code dump.
+
+Build incrementally, maintain working code, and deliver a complete production-oriented SaaS platform.
+
+**FINAL PRIORITY:**
+
+PREMIUM UI FROM PROMPT 1 + 250+ TOOLS FROM PROMPT 2 + ENTERPRISE FEATURES FROM PROMPT 3.
+
+ToolVerse must look like a premium modern SaaS product and operate like a real scalable software business.
+
+Build ToolVerse as a serious, maintainable, secure and commercially viable USA-focused software platform.

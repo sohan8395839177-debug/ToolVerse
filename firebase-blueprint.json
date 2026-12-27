@@ -1,0 +1,172 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated ToolVerse user preferences and profile metadata.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID." },
+        "displayName": { "type": "string", "description": "User display name." },
+        "email": { "type": "string", "description": "User email address." },
+        "photoUrl": { "type": "string", "description": "Optional avatar URL." },
+        "planTier": { "type": "string", "enum": ["FREE", "PRO", "BUSINESS"] },
+        "darkMode": { "type": "boolean" },
+        "notifyProcessing": { "type": "boolean" },
+        "notifyUpdates": { "type": "boolean" },
+        "notifySecurity": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp on create." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp on update." }
+      },
+      "required": ["userId", "displayName", "planTier", "createdAt", "updatedAt"]
+    },
+    "FavoriteTool": {
+      "title": "FavoriteTool",
+      "description": "User-pinned favorite tool reference.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "toolId": { "type": "string" },
+        "toolName": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "toolId", "toolName", "categoryId", "createdAt"]
+    },
+    "RecentTool": {
+      "title": "RecentTool",
+      "description": "Recently accessed tool record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "toolId": { "type": "string" },
+        "toolName": { "type": "string" },
+        "categoryId": { "type": "string" },
+        "useCount": { "type": "integer" },
+        "lastUsedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "toolId", "toolName", "categoryId", "useCount", "lastUsedAt"]
+    },
+    "SavedReport": {
+      "title": "SavedReport",
+      "description": "Saved calculator or tool output report.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "toolId": { "type": "string" },
+        "toolName": { "type": "string" },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "payloadText": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "toolId", "toolName", "title", "summary", "payloadText", "createdAt", "updatedAt"]
+    },
+    "ToolNotification": {
+      "title": "ToolNotification",
+      "description": "Per-user notification entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "message": { "type": "string" },
+        "kind": { "type": "string", "enum": ["PROCESSING", "NEW_TOOL", "SUBSCRIPTION", "USAGE", "SECURITY", "PAYMENT", "RENEWAL"] },
+        "readFlag": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "message", "kind", "readFlag", "createdAt"]
+    },
+    "ProductivityNote": {
+      "title": "ProductivityNote",
+      "description": "User-authored note inside Productivity suite.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "pinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "body", "pinned", "createdAt", "updatedAt"]
+    },
+    "TodoItem": {
+      "title": "TodoItem",
+      "description": "User task item inside Productivity suite.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "title": { "type": "string" },
+        "completed": { "type": "boolean" },
+        "priority": { "type": "string", "enum": ["LOW", "MEDIUM", "HIGH"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "title", "completed", "priority", "createdAt", "updatedAt"]
+    },
+    "HabitItem": {
+      "title": "HabitItem",
+      "description": "User habit tracker entry.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "name": { "type": "string" },
+        "streakDays": { "type": "integer" },
+        "lastCompletedDate": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "name", "streakDays", "createdAt", "updatedAt"]
+    },
+    "FeedbackItem": {
+      "title": "FeedbackItem",
+      "description": "User feedback submission stored privately under user scope.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "category": { "type": "string" },
+        "message": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "category", "message", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profile/{docId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Owner-only profile and notification preferences."
+    },
+    "/users/{userId}/favorites/{toolId}": {
+      "schema": { "$ref": "#/entities/FavoriteTool" },
+      "description": "Owner-only favorite tools."
+    },
+    "/users/{userId}/recentTools/{toolId}": {
+      "schema": { "$ref": "#/entities/RecentTool" },
+      "description": "Owner-only recently used tools."
+    },
+    "/users/{userId}/savedReports/{reportId}": {
+      "schema": { "$ref": "#/entities/SavedReport" },
+      "description": "Owner-only saved calculator and tool reports."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/ToolNotification" },
+      "description": "Owner-only notification center entries."
+    },
+    "/users/{userId}/notes/{noteId}": {
+      "schema": { "$ref": "#/entities/ProductivityNote" },
+      "description": "Owner-only notes."
+    },
+    "/users/{userId}/todos/{todoId}": {
+      "schema": { "$ref": "#/entities/TodoItem" },
+      "description": "Owner-only tasks."
+    },
+    "/users/{userId}/habits/{habitId}": {
+      "schema": { "$ref": "#/entities/HabitItem" },
+      "description": "Owner-only habits."
+    },
+    "/users/{userId}/feedback/{feedbackId}": {
+      "schema": { "$ref": "#/entities/FeedbackItem" },
+      "description": "Owner-only feedback submissions."
+    }
+  }
+}

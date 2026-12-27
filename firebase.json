@@ -1,0 +1,6 @@
+{
+  "firestore": {
+    "database": "ai-studio-android-toolvers-88e7d294-5aa2-4ddf-8af5-64293e4a6878",
+    "rules": "firestore.rules"
+  }
+}
