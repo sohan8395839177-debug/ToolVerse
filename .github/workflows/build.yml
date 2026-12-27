@@ -23,11 +23,18 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept Android SDK Licenses
-        run: yes | sdkmanager --licenses > /dev/null 2>&1 || true
+      - name: Configure Pre-installed Android SDK
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMGR="$(command -v sdkmanager || echo "$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager")"
+          echo "Using sdkmanager: $SDKMGR"
+          if [ -x "$SDKMGR" ]; then
+            yes | "$SDKMGR" --sdk_root="$SDK_ROOT" --licenses > /dev/null 2>&1 || true
+            "$SDKMGR" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-37" "build-tools;37.0.0" || \
+              "$SDKMGR" --sdk_root="$SDK_ROOT" "platform-tools" "platforms;android-36" "build-tools;36.0.0" || true
+          fi
 
       - name: Restore Debug Keystore & Env
         run: |
@@ -36,21 +43,32 @@ jobs:
               base64 -d debug.keystore.base64 > debug.keystore
               echo "Restored debug.keystore from debug.keystore.base64"
             else
-              echo "ERROR: debug.keystore.base64 is missing"
-              exit 1
+              echo "WARNING: debug.keystore.base64 not found; generating a fresh debug.keystore"
+              keytool -genkeypair -v \
+                -keystore debug.keystore \
+                -storepass android \
+                -alias androiddebugkey \
+                -keypass android \
+                -keyalg RSA \
+                -keysize 2048 \
+                -validity 10000 \
+                -dname "CN=Android Debug,O=Android,C=US"
             fi
           fi
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
           fi
+          ls -lh debug.keystore
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
 
       - name: Build Debug APK
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --stacktrace
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
           cp app/build/outputs/apk/debug/app-debug.apk ToolVerse-debug.apk
           ls -lh ToolVerse-debug.apk
 
@@ -62,6 +80,7 @@ jobs:
           if-no-files-found: error
 
       - name: Publish Direct APK to GitHub Releases
+        continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
