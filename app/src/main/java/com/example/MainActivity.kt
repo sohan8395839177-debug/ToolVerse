@@ -73,6 +73,7 @@ import com.example.viewmodel.AiViewModel
 import com.example.viewmodel.DataState
 import com.example.viewmodel.MainViewModel
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
@@ -106,22 +107,44 @@ private fun ToolVerseRoot() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { lazy(LazyThreadSafetyMode.NONE) { CredentialManager.create(context) } }
-    val auth = remember { Firebase.auth }
-
-    var currentUser by remember { mutableStateOf<FirebaseUser?>(auth.currentUser) }
-    var authBusy by remember { mutableStateOf(false) }
-    var authError by remember { mutableStateOf<String?>(null) }
-
-    DisposableEffect(auth) {
-        val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
-            currentUser = firebaseAuth.currentUser
+    val auth = remember(context) {
+        if (FirebaseApp.getApps(context).isNotEmpty()) {
+            try {
+                Firebase.auth
+            } catch (_: Exception) {
+                null
+            }
+        } else {
+            null
         }
-        auth.addAuthStateListener(listener)
-        onDispose { auth.removeAuthStateListener(listener) }
     }
 
-    LaunchedEffect(Unit) {
-        if (currentUser == null) {
+    var currentUser by remember { mutableStateOf<FirebaseUser?>(auth?.currentUser) }
+    var authBusy by remember { mutableStateOf(false) }
+    var authError by remember {
+        mutableStateOf<String?>(
+            if (auth == null) {
+                "Firebase is not configured in this APK build. Add GOOGLE_SERVICES_JSON in GitHub Secrets and rebuild to enable Google Sign-In."
+            } else {
+                null
+            }
+        )
+    }
+
+    DisposableEffect(auth) {
+        if (auth == null) {
+            onDispose { }
+        } else {
+            val listener = FirebaseAuth.AuthStateListener { firebaseAuth ->
+                currentUser = firebaseAuth.currentUser
+            }
+            auth.addAuthStateListener(listener)
+            onDispose { auth.removeAuthStateListener(listener) }
+        }
+    }
+
+    LaunchedEffect(auth) {
+        if (auth != null && currentUser == null) {
             // Let the first frame commit cleanly to SurfaceSyncGroup before triggering CredentialManager IPC.
             withFrameNanos { }
             delay(400L)
@@ -138,12 +161,16 @@ private fun ToolVerseRoot() {
     }
 
     val user = currentUser
-    if (user == null) {
+    if (user == null || auth == null) {
         ToolVerseTheme(darkTheme = isSystemInDarkTheme()) {
             AuthScreen(
                 isSigningIn = authBusy,
                 errorMessage = authError,
                 onSignInClick = {
+                    if (auth == null) {
+                        authError = "Firebase is not configured in this APK build. Add GOOGLE_SERVICES_JSON in GitHub Secrets and rebuild to enable Google Sign-In."
+                        return@AuthScreen
+                    }
                     authBusy = true; authError = null
                     onGoogleSignInClicked(
                         context = context,
