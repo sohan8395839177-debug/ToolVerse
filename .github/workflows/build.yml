@@ -36,6 +36,9 @@ jobs:
               "$SDKMGR" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-37" "build-tools;37.0.0" || \
               "$SDKMGR" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" || true
           fi
+          if [ ! -f "$SDK_ROOT/licenses/android-sdk-license" ]; then
+            echo "WARNING: android-sdk-license not found under $SDK_ROOT/licenses"
+          fi
           echo "Installed platforms:"
           ls -1 "$SDK_ROOT/platforms" 2>/dev/null || true
           echo "Installed build-tools:"
@@ -43,22 +46,32 @@ jobs:
 
       - name: Restore Debug Keystore & Env
         run: |
+          NEED_KEYSTORE=0
           if [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ]; then
-              tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore
-              echo "Restored debug.keystore from debug.keystore.base64"
+              if tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore && \
+                 keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null 2>&1; then
+                echo "Restored and verified debug.keystore from debug.keystore.base64"
+              else
+                echo "WARNING: debug.keystore.base64 invalid; generating a fresh debug.keystore"
+                rm -f debug.keystore
+                NEED_KEYSTORE=1
+              fi
             else
               echo "WARNING: debug.keystore.base64 not found; generating a fresh debug.keystore"
-              keytool -genkeypair -v \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
+              NEED_KEYSTORE=1
             fi
+          fi
+          if [ "$NEED_KEYSTORE" = "1" ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
           fi
           if [ ! -f .env ] && [ -f .env.example ]; then
             cp .env.example .env
@@ -73,7 +86,8 @@ jobs:
       - name: Build Debug APK
         run: |
           chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon --no-configuration-cache --stacktrace
+          ./gradlew :app:assembleDebug --no-daemon --no-configuration-cache --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx3g -Dfile.encoding=UTF-8" -Dorg.gradle.workers.max=2
           cp app/build/outputs/apk/debug/app-debug.apk ToolVerse-debug.apk
           ls -lh ToolVerse-debug.apk
 
