@@ -3,12 +3,15 @@ package com.example.firebase
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.pm.PackageManager
+import android.os.Build
 import android.util.Log
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -18,6 +21,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
+import java.security.MessageDigest
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -43,6 +47,27 @@ private fun resolveDefaultWebClientId(context: Context): String? {
     } catch (_: Exception) {
         null
     }
+}
+
+@Suppress("DEPRECATION")
+private fun getAppSigningSha1(context: Context): String? = try {
+    val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+    } else {
+        context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+    }
+    val certBytes = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+        pkgInfo.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
+    } else {
+        pkgInfo.signatures?.firstOrNull()?.toByteArray()
+    }
+    certBytes?.let { bytes ->
+        MessageDigest.getInstance("SHA-1")
+            .digest(bytes)
+            .joinToString(":") { "%02X".format(it) }
+    }
+} catch (_: Exception) {
+    null
 }
 
 fun attemptAutoSignIn(
@@ -132,16 +157,40 @@ fun onGoogleSignInClicked(
                 onAuthError("Unexpected credential type received.")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w("Auth", "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            val detail = (e.errorMessage ?: e.message)?.toString().orEmpty()
+            Log.w("Auth", "Google Sign-In cancelled/rejected: type=${e.type} msg=$detail", e)
+            val isUserCancel = detail.contains("cancelled by the user", ignoreCase = true) ||
+                detail.contains("canceled by the user", ignoreCase = true) ||
+                detail.contains("user cancelled", ignoreCase = true) ||
+                detail.contains("user canceled", ignoreCase = true)
+            if (isUserCancel) {
+                onAuthCancelled()
+            } else {
+                val sha1 = getAppSigningSha1(context)
+                val shaHint = if (sha1 != null) "\nApp SHA-1: $sha1" else ""
+                val msg = if (detail.isNotBlank()) {
+                    "Google Sign-In closed: $detail$shaHint"
+                } else {
+                    "Google Sign-In closed unexpectedly (possible SHA-1 or Firebase config mismatch).$shaHint"
+                }
+                onAuthError(msg)
+            }
         } catch (e: NoCredentialException) {
             Log.w("Auth", "No Google account available for Sign-In: ${e.message}", e)
             onAuthError("No Google account found on this device. Add one in Settings and try again.")
         } catch (e: CancellationException) {
             throw e
+        } catch (e: GetCredentialException) {
+            val detail = (e.errorMessage ?: e.message)?.toString().orEmpty().ifBlank { e.type }
+            Log.e("Auth", "Google Sign-In GetCredentialException: type=${e.type} msg=$detail", e)
+            val sha1 = getAppSigningSha1(context)
+            val shaHint = if (sha1 != null) "\nApp SHA-1: $sha1" else ""
+            onAuthError("Google Sign-In failed: $detail$shaHint")
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Sign in failed. Please try again.")
+            val sha1 = getAppSigningSha1(context)
+            val shaHint = if (sha1 != null) "\nApp SHA-1: $sha1" else ""
+            onAuthError("${e.localizedMessage ?: e.javaClass.simpleName}$shaHint")
         }
     }
 }
