@@ -36,7 +36,7 @@ jobs:
               "$SDKMGR" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-37" "build-tools;37.0.0" || \
               "$SDKMGR" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" || true
           fi
-          if [ ! jj-f-f "$SDK_ROOT/licenses/android-sdk-license" ]; then
+          if [ ! -f "$SDK_ROOT/licenses/android-sdk-license" ]; then
             echo "WARNING: android-sdk-license not found under $SDK_ROOT/licenses"
           fi
           echo "Installed platforms:"
@@ -98,7 +98,12 @@ jobs:
             echo "Found app/google-services.json"
           fi
           ls -lh debug.keystore
-          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -i "SHA1:" || true
+          KEY_INFO="$(keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey)"
+          echo "$KEY_INFO" | grep -iE "SHA1:|SHA256:" || true
+          KS_SHA1="$(echo "$KEY_INFO" | grep -i "SHA1:" | head -n 1 | sed -E 's/.*SHA1:[[:space:]]*//' | tr -d ':[:space:]' | tr '[:upper:]' '[:lower:]')"
+          if [ -f app/google-services.json ] && [ -n "$KS_SHA1" ] && ! grep -qi "$KS_SHA1" app/google-services.json; then
+            echo "::warning::Signing keystore SHA-1 ($KS_SHA1) does NOT match any certificate_hash in app/google-services.json. Set DEBUG_KEYSTORE_BASE64 secret so Google Sign-In works."
+          fi
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
           DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}

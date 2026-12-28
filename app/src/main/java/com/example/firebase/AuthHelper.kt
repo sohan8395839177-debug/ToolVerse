@@ -151,6 +151,10 @@ fun onGoogleSignInClicked(
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                if (token.isBlank()) {
+                    onAuthError("Google returned an empty ID token. Please try again.")
+                    return@launch
+                }
                 Firebase.auth.signInWithCredential(GoogleAuthProvider.getCredential(token, null)).await()
                 onAuthSuccess()
             } else {
@@ -168,10 +172,18 @@ fun onGoogleSignInClicked(
             } else {
                 val sha1 = getAppSigningSha1(context)
                 val shaHint = if (sha1 != null) "\nApp SHA-1: $sha1" else ""
-                val msg = if (detail.isNotBlank()) {
-                    "Google Sign-In closed: $detail$shaHint"
+                val isConfigMismatch = detail.contains("[16]") ||
+                    detail.contains("[28444]") ||
+                    detail.contains("Developer console", ignoreCase = true)
+                val fixHint = if (isConfigMismatch) {
+                    "\nEnsure this SHA-1 is registered in Firebase (or sign the APK with DEBUG_KEYSTORE_BASE64)."
                 } else {
-                    "Google Sign-In closed unexpectedly (possible SHA-1 or Firebase config mismatch).$shaHint"
+                    ""
+                }
+                val msg = if (detail.isNotBlank()) {
+                    "Google Sign-In closed: $detail$shaHint$fixHint"
+                } else {
+                    "Google Sign-In closed unexpectedly (possible SHA-1 or Firebase config mismatch).$shaHint$fixHint"
                 }
                 onAuthError(msg)
             }
