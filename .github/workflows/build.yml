@@ -48,6 +48,17 @@ jobs:
         run: |
           NEED_KEYSTORE=0
           if [ ! -f debug.keystore ]; then
+            if [ -n "${DEBUG_KEYSTORE_BASE64:-}" ]; then
+              if printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > debug.keystore && \
+                 keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null 2>&1; then
+                echo "Restored and verified debug.keystore from DEBUG_KEYSTORE_BASE64 secret"
+              else
+                echo "WARNING: DEBUG_KEYSTORE_BASE64 secret invalid; trying repo file"
+                rm -f debug.keystore
+              fi
+            fi
+          fi
+          if [ ! -f debug.keystore ]; then
             if [ -f debug.keystore.base64 ]; then
               if tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore && \
                  keytool -list -keystore debug.keystore -storepass android -alias androiddebugkey >/dev/null 2>&1; then
@@ -90,6 +101,7 @@ jobs:
           keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -i "SHA1:" || true
         env:
           GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
