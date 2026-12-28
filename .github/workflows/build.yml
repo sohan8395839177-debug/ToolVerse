@@ -36,7 +36,7 @@ jobs:
               "$SDKMGR" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-37" "build-tools;37.0.0" || \
               "$SDKMGR" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0" || true
           fi
-          if [ ! -f "$SDK_ROOT/licenses/android-sdk-license" ]; then
+          if [ ! jj-f-f "$SDK_ROOT/licenses/android-sdk-license" ]; then
             echo "WARNING: android-sdk-license not found under $SDK_ROOT/licenses"
           fi
           echo "Installed platforms:"
