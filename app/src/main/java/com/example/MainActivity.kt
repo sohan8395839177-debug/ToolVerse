@@ -38,9 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -51,7 +49,6 @@ import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.firebase.ToolVerseRepository
-import com.example.firebase.attemptAutoSignIn
 import com.example.firebase.configureAppCheck
 import com.example.firebase.onGoogleSignInClicked
 import com.example.firebase.signOutFromToolVerse
@@ -60,7 +57,6 @@ import com.example.ui.components.ToolVerseLogoMark
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.AiStudioScreen
-import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BillingScreen
 import com.example.ui.screens.ExploreScreen
 import com.example.ui.screens.HomeScreen
@@ -71,6 +67,7 @@ import com.example.ui.screens.ToolWorkspaceScreen
 import com.example.ui.theme.ToolVerseTheme
 import com.example.viewmodel.AiViewModel
 import com.example.viewmodel.DataState
+import com.example.viewmodel.LocalWorkspaceStore
 import com.example.viewmodel.MainViewModel
 import com.google.firebase.Firebase
 import com.google.firebase.FirebaseApp
@@ -121,15 +118,7 @@ private fun ToolVerseRoot() {
 
     var currentUser by remember { mutableStateOf<FirebaseUser?>(auth?.currentUser) }
     var authBusy by remember { mutableStateOf(false) }
-    var authError by remember {
-        mutableStateOf<String?>(
-            if (auth == null) {
-                "Firebase is not configured in this APK build. Add GOOGLE_SERVICES_JSON in GitHub Secrets and rebuild to enable Google Sign-In."
-            } else {
-                null
-            }
-        )
-    }
+    var authError by remember { mutableStateOf<String?>(null) }
 
     DisposableEffect(auth) {
         if (auth == null) {
@@ -143,51 +132,16 @@ private fun ToolVerseRoot() {
         }
     }
 
-    LaunchedEffect(auth) {
-        if (auth != null && currentUser == null) {
-            // Let the first frame commit cleanly to SurfaceSyncGroup before triggering CredentialManager IPC.
-            withFrameNanos { }
-            delay(400L)
-            if (currentUser == null) {
-                attemptAutoSignIn(
-                    context = context,
-                    credentialManager = credentialManager.value,
-                    onAuthSuccess = { currentUser = auth.currentUser },
-                    onUnauthenticated = {},
-                    scope = scope
-                )
-            }
-        }
-    }
-
     val user = currentUser
-    if (user == null || auth == null) {
-        ToolVerseTheme(darkTheme = isSystemInDarkTheme()) {
-            AuthScreen(
-                isSigningIn = authBusy,
-                errorMessage = authError,
-                onSignInClick = {
-                    if (auth == null) {
-                        authError = "Firebase is not configured in this APK build. Add GOOGLE_SERVICES_JSON in GitHub Secrets and rebuild to enable Google Sign-In."
-                        return@AuthScreen
-                    }
-                    authBusy = true; authError = null
-                    onGoogleSignInClicked(
-                        context = context,
-                        credentialManager = credentialManager.value,
-                        onAuthSuccess = { authBusy = false; currentUser = auth.currentUser },
-                        onAuthError = { msg -> authBusy = false; authError = msg },
-                        scope = scope,
-                        onAuthCancelled = { authBusy = false }
-                    )
-                }
-            )
-        }
-    } else {
-        key(user.uid) {
-            val appContext = context.applicationContext
+    val appContext = context.applicationContext
+    val scopeKey = user?.uid ?: LocalWorkspaceStore.GUEST_UID
+
+    key(scopeKey) {
+        val prefsKey = "disabled_tools_$scopeKey"
+        val mainVm: MainViewModel = if (user != null && auth != null) {
             val repository = remember(user.uid) { ToolVerseRepository(appContext) }
-            val mainVm: MainViewModel = viewModel(
+            viewModel(
+                key = scopeKey,
                 factory = MainViewModel.provideFactory(
                     repository = repository,
                     userId = user.uid,
@@ -197,30 +151,70 @@ private fun ToolVerseRoot() {
                     initialDisabledToolIds = emptySet(),
                     onPersistDisabledToolIds = { ids ->
                         appContext.getSharedPreferences("toolverse_admin_prefs", android.content.Context.MODE_PRIVATE)
-                            .edit { putStringSet("disabled_tools_${user.uid}", ids.toSet()) }
+                            .edit { putStringSet(prefsKey, ids.toSet()) }
                     }
                 )
             )
-            LaunchedEffect(user.uid) {
-                val saved = withContext(Dispatchers.IO) {
-                    appContext.getSharedPreferences("toolverse_admin_prefs", android.content.Context.MODE_PRIVATE)
-                        .getStringSet("disabled_tools_${user.uid}", emptySet())
-                        ?.toSet()
-                        .orEmpty()
-                }
-                mainVm.hydrateDisabledToolIds(saved)
-            }
-            val aiVm: AiViewModel = viewModel()
-            ToolVerseAppShell(
-                mainVm = mainVm,
-                aiVm = aiVm,
-                onSignOut = {
-                    signOutFromToolVerse(credentialManager.value, scope) {
-                        currentUser = null
+        } else {
+            val localStore = remember(appContext) { LocalWorkspaceStore(appContext) }
+            viewModel(
+                key = scopeKey,
+                factory = MainViewModel.provideGuestFactory(
+                    localStore = localStore,
+                    initialDisabledToolIds = emptySet(),
+                    onPersistDisabledToolIds = { ids ->
+                        appContext.getSharedPreferences("toolverse_admin_prefs", android.content.Context.MODE_PRIVATE)
+                            .edit { putStringSet(prefsKey, ids.toSet()) }
                     }
-                }
+                )
             )
         }
+
+        LaunchedEffect(scopeKey) {
+            val saved = withContext(Dispatchers.IO) {
+                appContext.getSharedPreferences("toolverse_admin_prefs", android.content.Context.MODE_PRIVATE)
+                    .getStringSet(prefsKey, emptySet())
+                    ?.toSet()
+                    .orEmpty()
+            }
+            mainVm.hydrateDisabledToolIds(saved)
+        }
+
+        val aiVm: AiViewModel = viewModel(key = scopeKey)
+        ToolVerseAppShell(
+            mainVm = mainVm,
+            aiVm = aiVm,
+            isSigningIn = authBusy,
+            authError = authError,
+            onSignInClick = {
+                if (auth == null) {
+                    authError = "Firebase is not configured in this APK build. Add GOOGLE_SERVICES_JSON in GitHub Secrets and rebuild to enable optional Google Sync."
+                    return@ToolVerseAppShell
+                }
+                authBusy = true
+                authError = null
+                onGoogleSignInClicked(
+                    context = context,
+                    credentialManager = credentialManager.value,
+                    onAuthSuccess = {
+                        authBusy = false
+                        authError = null
+                        currentUser = auth.currentUser
+                    },
+                    onAuthError = { msg ->
+                        authBusy = false
+                        authError = msg
+                    },
+                    scope = scope,
+                    onAuthCancelled = { authBusy = false }
+                )
+            },
+            onSignOut = {
+                signOutFromToolVerse(credentialManager.value, scope) {
+                    currentUser = null
+                }
+            }
+        )
     }
 }
 
@@ -228,6 +222,9 @@ private fun ToolVerseRoot() {
 private fun ToolVerseAppShell(
     mainVm: MainViewModel,
     aiVm: AiViewModel,
+    isSigningIn: Boolean,
+    authError: String?,
+    onSignInClick: () -> Unit,
     onSignOut: () -> Unit
 ) {
     val profileState by mainVm.profileState.collectAsStateWithLifecycle()
@@ -475,7 +472,11 @@ private fun ToolVerseAppShell(
                                         onOpenAdmin = { overlayPage = OverlayPage.ADMIN },
                                         onOpenLegal = { overlayPage = OverlayPage.LEGAL },
                                         onSubmitFeedback = mainVm::submitFeedback,
-                                        onSignOut = onSignOut
+                                        onSignOut = onSignOut,
+                                        isGuestMode = mainVm.isGuestMode,
+                                        isSigningIn = isSigningIn,
+                                        authError = authError,
+                                        onSignInClick = onSignInClick
                                     )
                                 }
                             }

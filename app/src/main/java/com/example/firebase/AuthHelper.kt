@@ -49,8 +49,19 @@ private fun resolveDefaultWebClientId(context: Context): String? {
     }
 }
 
+internal fun hasDefaultWebClientId(context: Context): Boolean =
+    resolveDefaultWebClientId(context) != null
+
 @Suppress("DEPRECATION")
-private fun getAppSigningSha1(context: Context): String? = try {
+internal fun getAppSigningSha1(context: Context): String? =
+    getAppSigningDigest(context, "SHA-1")
+
+@Suppress("DEPRECATION")
+internal fun getAppSigningSha256(context: Context): String? =
+    getAppSigningDigest(context, "SHA-256")
+
+@Suppress("DEPRECATION")
+private fun getAppSigningDigest(context: Context, algorithm: String): String? = try {
     val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         context.packageManager.getPackageInfo(context.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
     } else {
@@ -62,7 +73,7 @@ private fun getAppSigningSha1(context: Context): String? = try {
         pkgInfo.signatures?.firstOrNull()?.toByteArray()
     }
     certBytes?.let { bytes ->
-        MessageDigest.getInstance("SHA-1")
+        MessageDigest.getInstance(algorithm)
             .digest(bytes)
             .joinToString(":") { "%02X".format(it) }
     }

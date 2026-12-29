@@ -90,6 +90,10 @@ fun AccountScreen(
     onOpenLegal: () -> Unit,
     onSubmitFeedback: (String, String) -> Unit,
     onSignOut: () -> Unit,
+    isGuestMode: Boolean = false,
+    isSigningIn: Boolean = false,
+    authError: String? = null,
+    onSignInClick: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var feedbackText by remember { mutableStateOf("") }
@@ -143,7 +147,11 @@ fun AccountScreen(
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(displayName.ifBlank { "ToolVerse User" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Text(email ?: "Google Account", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            if (isGuestMode) "Local Mode • No login required" else (email ?: "Google Account"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                         Spacer(Modifier.height(6.dp))
                         Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(9.dp)) {
                             Text(
@@ -212,16 +220,43 @@ fun AccountScreen(
             }
         }
         item {
-            OutlinedButton(
-                onClick = onSignOut,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
-                modifier = Modifier.fillMaxWidth().height(50.dp).testTag("sign_out_btn")
-            ) {
-                Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text("Sign Out")
+            if (isGuestMode) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!authError.isNullOrBlank()) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = authError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+                    GradientPrimaryButton(
+                        text = if (isSigningIn) "Signing in..." else "Optional: Sync with Google",
+                        isLoading = isSigningIn,
+                        enabled = !isSigningIn,
+                        cornerRadius = 14.dp,
+                        onClick = onSignInClick,
+                        modifier = Modifier.fillMaxWidth().height(50.dp).testTag("optional_google_signin_btn")
+                    )
+                }
+            } else {
+                OutlinedButton(
+                    onClick = onSignOut,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("sign_out_btn")
+                ) {
+                    Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Sign Out")
+                }
             }
         }
     }

@@ -16,8 +16,14 @@ import com.example.firebase.ToolVerseRepository
 import com.example.firebase.UserProfileRecord
 import com.example.registry.ToolDefinition
 import com.example.registry.ToolRegistry
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestoreException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -35,7 +41,8 @@ sealed interface DataState<out T> {
 }
 
 class MainViewModel(
-    private val repository: ToolVerseRepository,
+    private val repository: ToolVerseRepository?,
+    private val localStore: LocalWorkspaceStore?,
     val userId: String,
     val userDisplayName: String,
     val userEmail: String?,
@@ -43,6 +50,8 @@ class MainViewModel(
     initialDisabledToolIds: Set<String> = emptySet(),
     private val onPersistDisabledToolIds: (Set<String>) -> Unit = {}
 ) : ViewModel() {
+
+    val isGuestMode: Boolean get() = repository == null
 
     private fun <T> Flow<T>.toDataState(defaultError: String): StateFlow<DataState<T>> =
         map<T, DataState<T>> { DataState.Success(it) }
@@ -54,14 +63,31 @@ class MainViewModel(
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000L), DataState.Loading)
 
-    val profileState: StateFlow<DataState<UserProfileRecord?>> = repository.observeProfile().toDataState("Failed to load profile.")
-    val favoritesState: StateFlow<DataState<List<FavoriteToolRecord>>> = repository.observeFavorites().toDataState("Failed to load favorites.")
-    val recentToolsState: StateFlow<DataState<List<RecentToolRecord>>> = repository.observeRecentTools().toDataState("Failed to load recent tools.")
-    val savedReportsState: StateFlow<DataState<List<SavedReportRecord>>> = repository.observeSavedReports().toDataState("Failed to load saved reports.")
-    val notificationsState: StateFlow<DataState<List<ToolNotificationRecord>>> = repository.observeNotifications().toDataState("Failed to load notifications.")
-    val notesState: StateFlow<DataState<List<ProductivityNoteRecord>>> = repository.observeNotes().toDataState("Failed to load notes.")
-    val todosState: StateFlow<DataState<List<TodoItemRecord>>> = repository.observeTodos().toDataState("Failed to load tasks.")
-    val habitsState: StateFlow<DataState<List<HabitRecord>>> = repository.observeHabits().toDataState("Failed to load habits.")
+    private val _localProfile = MutableStateFlow<DataState<UserProfileRecord?>>(DataState.Success(null))
+    private val _localFavorites = MutableStateFlow<DataState<List<FavoriteToolRecord>>>(DataState.Success(emptyList()))
+    private val _localRecents = MutableStateFlow<DataState<List<RecentToolRecord>>>(DataState.Success(emptyList()))
+    private val _localReports = MutableStateFlow<DataState<List<SavedReportRecord>>>(DataState.Success(emptyList()))
+    private val _localNotifs = MutableStateFlow<DataState<List<ToolNotificationRecord>>>(DataState.Success(emptyList()))
+    private val _localNotes = MutableStateFlow<DataState<List<ProductivityNoteRecord>>>(DataState.Success(emptyList()))
+    private val _localTodos = MutableStateFlow<DataState<List<TodoItemRecord>>>(DataState.Success(emptyList()))
+    private val _localHabits = MutableStateFlow<DataState<List<HabitRecord>>>(DataState.Success(emptyList()))
+
+    val profileState: StateFlow<DataState<UserProfileRecord?>> =
+        repository?.observeProfile()?.toDataState("Failed to load profile.") ?: _localProfile.asStateFlow()
+    val favoritesState: StateFlow<DataState<List<FavoriteToolRecord>>> =
+        repository?.observeFavorites()?.toDataState("Failed to load favorites.") ?: _localFavorites.asStateFlow()
+    val recentToolsState: StateFlow<DataState<List<RecentToolRecord>>> =
+        repository?.observeRecentTools()?.toDataState("Failed to load recent tools.") ?: _localRecents.asStateFlow()
+    val savedReportsState: StateFlow<DataState<List<SavedReportRecord>>> =
+        repository?.observeSavedReports()?.toDataState("Failed to load saved reports.") ?: _localReports.asStateFlow()
+    val notificationsState: StateFlow<DataState<List<ToolNotificationRecord>>> =
+        repository?.observeNotifications()?.toDataState("Failed to load notifications.") ?: _localNotifs.asStateFlow()
+    val notesState: StateFlow<DataState<List<ProductivityNoteRecord>>> =
+        repository?.observeNotes()?.toDataState("Failed to load notes.") ?: _localNotes.asStateFlow()
+    val todosState: StateFlow<DataState<List<TodoItemRecord>>> =
+        repository?.observeTodos()?.toDataState("Failed to load tasks.") ?: _localTodos.asStateFlow()
+    val habitsState: StateFlow<DataState<List<HabitRecord>>> =
+        repository?.observeHabits()?.toDataState("Failed to load habits.") ?: _localHabits.asStateFlow()
 
     private val _disabledToolIds = MutableStateFlow(initialDisabledToolIds)
     val disabledToolIds: StateFlow<Set<String>> = _disabledToolIds.asStateFlow()
@@ -69,62 +95,343 @@ class MainViewModel(
     private val _toastMessage = MutableStateFlow<String?>(null)
     val toastMessage: StateFlow<String?> = _toastMessage.asStateFlow()
 
-    init { viewModelScope.launch { repository.ensureUserProfile(userDisplayName, userEmail, userPhotoUrl) } }
+    init {
+        if (repository != null) {
+            viewModelScope.launch { repository.ensureUserProfile(userDisplayName, userEmail, userPhotoUrl) }
+        } else if (localStore != null) {
+            viewModelScope.launch(Dispatchers.IO) {
+                _localProfile.value = DataState.Success(localStore.loadProfile())
+                _localFavorites.value = DataState.Success(localStore.loadFavorites())
+                _localRecents.value = DataState.Success(localStore.loadRecentTools())
+                _localReports.value = DataState.Success(localStore.loadSavedReports())
+                _localNotifs.value = DataState.Success(localStore.loadNotifications())
+                _localNotes.value = DataState.Success(localStore.loadNotes())
+                _localTodos.value = DataState.Success(localStore.loadTodos())
+                _localHabits.value = DataState.Success(localStore.loadHabits())
+            }
+        }
+    }
+
+    private fun <T> localList(state: StateFlow<DataState<List<T>>>): List<T> =
+        (state.value as? DataState.Success)?.data.orEmpty()
+
+    private fun currentDateKey(): String =
+        SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
 
     fun clearToast() { _toastMessage.value = null }
     fun showMessage(msg: String) { _toastMessage.value = msg }
 
     fun toggleFavorite(tool: ToolDefinition) {
-        val isFav = (favoritesState.value as? DataState.Success)?.data.orEmpty().any { it.toolId == tool.id }
-        viewModelScope.launch {
-            repository.toggleFavorite(tool.id, tool.name, tool.categoryId, isFav)
-                .onSuccess { _toastMessage.value = if (isFav) "Removed from Favorites" else "Pinned to Favorites" }
-                .onFailure { _toastMessage.value = it.message ?: "Could not update favorite." }
+        val isFav = localList(favoritesState).any { it.toolId == tool.id }
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch {
+                repo.toggleFavorite(tool.id, tool.name, tool.categoryId, isFav)
+                    .onSuccess { _toastMessage.value = if (isFav) "Removed from Favorites" else "Pinned to Favorites" }
+                    .onFailure { _toastMessage.value = it.message ?: "Could not update favorite." }
+            }
+        } else {
+            val updated = if (isFav) {
+                localList(_localFavorites).filterNot { it.toolId == tool.id }
+            } else {
+                listOf(
+                    FavoriteToolRecord(
+                        id = tool.id,
+                        userId = userId,
+                        toolId = tool.id,
+                        toolName = tool.name,
+                        categoryId = tool.categoryId
+                    )
+                ) + localList(_localFavorites)
+            }
+            _localFavorites.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveFavorites(updated) }
+            _toastMessage.value = if (isFav) "Removed from Favorites" else "Pinned to Favorites"
         }
     }
 
-    fun recordToolOpened(tool: ToolDefinition) { viewModelScope.launch { repository.recordToolUsage(tool.id, tool.name, tool.categoryId) } }
+    fun recordToolOpened(tool: ToolDefinition) {
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch { repo.recordToolUsage(tool.id, tool.name, tool.categoryId) }
+        } else {
+            val current = localList(_localRecents)
+            val existing = current.firstOrNull { it.toolId == tool.id }
+            val record = RecentToolRecord(
+                id = tool.id,
+                userId = userId,
+                toolId = tool.id,
+                toolName = tool.name,
+                categoryId = tool.categoryId,
+                useCount = (existing?.useCount ?: 0L) + 1L,
+                lastUsedAt = Timestamp.now()
+            )
+            val updated = (listOf(record) + current.filterNot { it.toolId == tool.id }).take(25)
+            _localRecents.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveRecentTools(updated) }
+        }
+    }
 
     fun saveReport(tool: ToolDefinition, title: String, summary: String, payloadText: String) {
-        viewModelScope.launch {
-            repository.saveReport(tool.id, tool.name, title, summary, payloadText)
-                .onSuccess {
-                    _toastMessage.value = "Report saved to your account."
-                    repository.addNotification("Report Saved: ${tool.name}", summary.take(120), "PROCESSING")
-                }
-                .onFailure { _toastMessage.value = it.message ?: "Failed to save report." }
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch {
+                repo.saveReport(tool.id, tool.name, title, summary, payloadText)
+                    .onSuccess {
+                        _toastMessage.value = "Report saved to your account."
+                        repo.addNotification("Report Saved: ${tool.name}", summary.take(120), "PROCESSING")
+                    }
+                    .onFailure { _toastMessage.value = it.message ?: "Failed to save report." }
+            }
+        } else {
+            val report = SavedReportRecord(
+                id = UUID.randomUUID().toString(),
+                userId = userId,
+                toolId = tool.id,
+                toolName = tool.name,
+                title = title,
+                summary = summary,
+                payloadText = payloadText
+            )
+            val updatedReports = listOf(report) + localList(_localReports)
+            val notif = ToolNotificationRecord(
+                id = UUID.randomUUID().toString(),
+                userId = userId,
+                title = "Report Saved: ${tool.name}",
+                message = summary.take(120),
+                kind = "PROCESSING",
+                readFlag = false
+            )
+            val updatedNotifs = listOf(notif) + localList(_localNotifs)
+            _localReports.value = DataState.Success(updatedReports)
+            _localNotifs.value = DataState.Success(updatedNotifs)
+            viewModelScope.launch(Dispatchers.IO) {
+                localStore?.saveReports(updatedReports)
+                localStore?.saveNotifications(updatedNotifs)
+            }
+            _toastMessage.value = "Report saved on this device."
         }
     }
 
-    fun deleteReport(id: String) { viewModelScope.launch { repository.deleteReport(id) } }
-    fun markNotificationRead(id: String) { viewModelScope.launch { repository.markNotificationRead(id, true) } }
+    fun deleteReport(id: String) {
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch { repo.deleteReport(id) }
+        } else {
+            val updated = localList(_localReports).filterNot { it.id == id }
+            _localReports.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveReports(updated) }
+        }
+    }
+
+    fun markNotificationRead(id: String) {
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch { repo.markNotificationRead(id, true) }
+        } else {
+            val updated = localList(_localNotifs).map { if (it.id == id) it.copy(readFlag = true) else it }
+            _localNotifs.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveNotifications(updated) }
+        }
+    }
+
     fun markAllNotificationsRead() {
-        val ids = (notificationsState.value as? DataState.Success)?.data?.filter { !it.readFlag }?.map { it.id }.orEmpty()
+        val ids = localList(notificationsState).filter { !it.readFlag }.map { it.id }
         if (ids.isEmpty()) return
-        viewModelScope.launch { repository.markAllNotificationsRead(ids).onSuccess { _toastMessage.value = "All notifications marked read." } }
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch { repo.markAllNotificationsRead(ids).onSuccess { _toastMessage.value = "All notifications marked read." } }
+        } else {
+            val updated = localList(_localNotifs).map { it.copy(readFlag = true) }
+            _localNotifs.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveNotifications(updated) }
+            _toastMessage.value = "All notifications marked read."
+        }
     }
-    fun deleteNotification(id: String) { viewModelScope.launch { repository.deleteNotification(id) } }
-    fun setDarkModePreference(enabled: Boolean) { viewModelScope.launch { repository.updateProfilePreferences(darkMode = enabled) } }
+
+    fun deleteNotification(id: String) {
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch { repo.deleteNotification(id) }
+        } else {
+            val updated = localList(_localNotifs).filterNot { it.id == id }
+            _localNotifs.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveNotifications(updated) }
+        }
+    }
+
+    fun setDarkModePreference(enabled: Boolean) {
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch { repo.updateProfilePreferences(darkMode = enabled) }
+        } else {
+            val current = (_localProfile.value as? DataState.Success)?.data
+                ?: UserProfileRecord(id = "main", userId = userId, displayName = userDisplayName)
+            val updated = current.copy(darkMode = enabled)
+            _localProfile.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveProfile(updated) }
+        }
+    }
+
     fun updateNotificationPrefs(processing: Boolean, updates: Boolean, security: Boolean) {
-        viewModelScope.launch {
-            repository.updateProfilePreferences(notifyProcessing = processing, notifyUpdates = updates, notifySecurity = security)
-                .onSuccess { _toastMessage.value = "Notification preferences saved." }
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch {
+                repo.updateProfilePreferences(notifyProcessing = processing, notifyUpdates = updates, notifySecurity = security)
+                    .onSuccess { _toastMessage.value = "Notification preferences saved." }
+            }
+        } else {
+            val current = (_localProfile.value as? DataState.Success)?.data
+                ?: UserProfileRecord(id = "main", userId = userId, displayName = userDisplayName)
+            val updated = current.copy(
+                notifyProcessing = processing,
+                notifyUpdates = updates,
+                notifySecurity = security
+            )
+            _localProfile.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveProfile(updated) }
+            _toastMessage.value = "Notification preferences saved."
         }
     }
-    fun addNote(title: String, body: String) { viewModelScope.launch { repository.addNote(title, body).onSuccess { _toastMessage.value = "Note saved." } } }
-    fun toggleNotePin(note: ProductivityNoteRecord) { viewModelScope.launch { repository.toggleNotePin(note.id, !note.pinned) } }
-    fun deleteNote(id: String) { viewModelScope.launch { repository.deleteNote(id) } }
-    fun addTodo(title: String, priority: String) { viewModelScope.launch { repository.addTodo(title, priority) } }
-    fun toggleTodo(todo: TodoItemRecord) { viewModelScope.launch { repository.toggleTodo(todo.id, !todo.completed) } }
-    fun deleteTodo(id: String) { viewModelScope.launch { repository.deleteTodo(id) } }
-    fun addHabit(name: String) { viewModelScope.launch { repository.addHabit(name) } }
-    fun checkInHabit(habit: HabitRecord) { viewModelScope.launch { repository.checkInHabit(habit).onSuccess { _toastMessage.value = "Checked in: ${habit.name}!" } } }
-    fun deleteHabit(id: String) { viewModelScope.launch { repository.deleteHabit(id) } }
+
+    fun addNote(title: String, body: String) {
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch { repo.addNote(title, body).onSuccess { _toastMessage.value = "Note saved." } }
+        } else {
+            val note = ProductivityNoteRecord(
+                id = UUID.randomUUID().toString(),
+                userId = userId,
+                title = title,
+                body = body
+            )
+            val updated = listOf(note) + localList(_localNotes)
+            _localNotes.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveNotes(updated) }
+            _toastMessage.value = "Note saved."
+        }
+    }
+
+    fun toggleNotePin(note: ProductivityNoteRecord) {
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch { repo.toggleNotePin(note.id, !note.pinned) }
+        } else {
+            val updated = localList(_localNotes)
+                .map { if (it.id == note.id) it.copy(pinned = !note.pinned) else it }
+                .sortedByDescending { it.pinned }
+            _localNotes.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveNotes(updated) }
+        }
+    }
+
+    fun deleteNote(id: String) {
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch { repo.deleteNote(id) }
+        } else {
+            val updated = localList(_localNotes).filterNot { it.id == id }
+            _localNotes.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveNotes(updated) }
+        }
+    }
+
+    fun addTodo(title: String, priority: String) {
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch { repo.addTodo(title, priority) }
+        } else {
+            val todo = TodoItemRecord(
+                id = UUID.randomUUID().toString(),
+                userId = userId,
+                title = title,
+                priority = priority
+            )
+            val updated = listOf(todo) + localList(_localTodos)
+            _localTodos.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveTodos(updated) }
+        }
+    }
+
+    fun toggleTodo(todo: TodoItemRecord) {
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch { repo.toggleTodo(todo.id, !todo.completed) }
+        } else {
+            val updated = localList(_localTodos).map { if (it.id == todo.id) it.copy(completed = !todo.completed) else it }
+            _localTodos.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveTodos(updated) }
+        }
+    }
+
+    fun deleteTodo(id: String) {
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch { repo.deleteTodo(id) }
+        } else {
+            val updated = localList(_localTodos).filterNot { it.id == id }
+            _localTodos.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveTodos(updated) }
+        }
+    }
+
+    fun addHabit(name: String) {
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch { repo.addHabit(name) }
+        } else {
+            val habit = HabitRecord(
+                id = UUID.randomUUID().toString(),
+                userId = userId,
+                name = name
+            )
+            val updated = listOf(habit) + localList(_localHabits)
+            _localHabits.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveHabits(updated) }
+        }
+    }
+
+    fun checkInHabit(habit: HabitRecord) {
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch { repo.checkInHabit(habit).onSuccess { _toastMessage.value = "Checked in: ${habit.name}!" } }
+        } else {
+            val today = currentDateKey()
+            val updated = localList(_localHabits).map {
+                if (it.id == habit.id) {
+                    val nextStreak = if (it.lastCompletedDate == today) it.streakDays else it.streakDays + 1L
+                    it.copy(streakDays = nextStreak, lastCompletedDate = today)
+                } else it
+            }
+            _localHabits.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveHabits(updated) }
+            _toastMessage.value = "Checked in: ${habit.name}!"
+        }
+    }
+
+    fun deleteHabit(id: String) {
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch { repo.deleteHabit(id) }
+        } else {
+            val updated = localList(_localHabits).filterNot { it.id == id }
+            _localHabits.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveHabits(updated) }
+        }
+    }
+
     fun submitFeedback(category: String, message: String) {
-        viewModelScope.launch {
-            repository.submitFeedback(category, message).onSuccess { _toastMessage.value = "Thanks! Feedback saved." }
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch {
+                repo.submitFeedback(category, message).onSuccess { _toastMessage.value = "Thanks! Feedback saved." }
+            }
+        } else {
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveFeedback(category, message) }
+            _toastMessage.value = "Thanks! Feedback saved locally."
         }
     }
+
     fun hydrateDisabledToolIds(ids: Set<String>) {
         if (_disabledToolIds.value != ids) _disabledToolIds.value = ids
     }
@@ -150,7 +457,27 @@ class MainViewModel(
         ): ViewModelProvider.Factory =
             viewModelFactory {
                 initializer {
-                    MainViewModel(repository, userId, displayName, email, photoUrl, initialDisabledToolIds, onPersistDisabledToolIds)
+                    MainViewModel(repository, null, userId, displayName, email, photoUrl, initialDisabledToolIds, onPersistDisabledToolIds)
+                }
+            }
+
+        fun provideGuestFactory(
+            localStore: LocalWorkspaceStore,
+            initialDisabledToolIds: Set<String> = emptySet(),
+            onPersistDisabledToolIds: (Set<String>) -> Unit = {}
+        ): ViewModelProvider.Factory =
+            viewModelFactory {
+                initializer {
+                    MainViewModel(
+                        repository = null,
+                        localStore = localStore,
+                        userId = LocalWorkspaceStore.GUEST_UID,
+                        userDisplayName = "ToolVerse User",
+                        userEmail = null,
+                        userPhotoUrl = null,
+                        initialDisabledToolIds = initialDisabledToolIds,
+                        onPersistDisabledToolIds = onPersistDisabledToolIds
+                    )
                 }
             }
     }
