@@ -15,6 +15,7 @@ data class UserProfileRecord(
     val email: String? = null,
     val photoUrl: String? = null,
     val planTier: String = "FREE",
+    val adsRemoved: Boolean = false,
     val darkMode: Boolean = false,
     val notifyProcessing: Boolean = true,
     val notifyUpdates: Boolean = true,

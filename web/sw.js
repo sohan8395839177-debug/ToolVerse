@@ -1,4 +1,4 @@
-const CACHE = 'toolverse-web-v1';
+const CACHE = 'toolverse-web-v3';
 const ASSETS = [
   './',
   './index.html',
@@ -9,7 +9,8 @@ const ASSETS = [
   './workspaces.js',
   './app.js',
   './manifest.json',
-  './icon.png'
+  './icon.png',
+  './auth-hero.jpg'
 ];
 
 self.addEventListener('install', (e) => {

@@ -303,6 +303,7 @@
     else if (state.route === 'tool') renderToolView();
     else if (state.route === 'productivity') renderProductivity();
     else if (state.route === 'admin') renderAdmin();
+    if (typeof syncAdVisibility === 'function') syncAdVisibility();
   }
 
   /* Event Bindings */
@@ -323,6 +324,391 @@
     }
   });
 
+  /* Unified Auth & Consent State */
+  const authModal = document.getElementById('authModal');
+  const consentModal = document.getElementById('consentModal');
+  const openAuthBtn = document.getElementById('openAuthBtn');
+  const adSlotShell = document.getElementById('adSlotShell');
+  const adSlotContainer = document.getElementById('adSlotContainer');
+  const authTabLogin = document.getElementById('authTabLogin');
+  const authTabSignup = document.getElementById('authTabSignup');
+  const authNameField = document.getElementById('authNameField');
+  const authConfirmField = document.getElementById('authConfirmField');
+  const authForgotRow = document.getElementById('authForgotRow');
+  const authModalTitle = document.getElementById('authModalTitle');
+  const authGoogleBtn = document.getElementById('authGoogleBtn');
+  const authSubmitBtn = document.getElementById('authSubmitBtn');
+  const authForm = document.getElementById('authForm');
+  const authErrorBox = document.getElementById('authErrorBox');
+  const authInfoBox = document.getElementById('authInfoBox');
+  const authSignedInBox = document.getElementById('authSignedInBox');
+  const authUserSummary = document.getElementById('authUserSummary');
+  const authPwdInput = document.getElementById('authPasswordInput');
+  const authPwdToggle = document.getElementById('authPwdToggle');
+
+  const authForgotBtn = document.getElementById('authForgotBtn');
+  const authGuestBtn = document.getElementById('authGuestBtn');
+  const AUTH_TIMEOUT_MS = 20000;
+
+  let authMode = 'login';
+  let authBusy = false;
+  let firebaseAuthCtx = null;
+  let redirectChecked = false;
+  let adsLoaded = false;
+
+  const authState = {
+    user: null,
+    isAdFree: false,
+    consent: localStorage.getItem('tv_ad_consent') || 'unset' // 'granted' | 'denied' | 'unset'
+  };
+
+  function mapWebAuthError(err) {
+    const code = String(err?.code || '');
+    const debugSuffix = (window.TOOLVERSE_DEBUG && code) ? ` [${code}]` : '';
+    const map = {
+      'auth/unauthorized-domain': `This domain (${window.location.hostname || 'current host'}) is not authorized for sign-in. Add it in Firebase Console → Authentication → Settings → Authorized domains.${debugSuffix}`,
+      'auth/popup-blocked': `Popup was blocked by your browser. Switching to redirect sign-in or allow popups for this site.${debugSuffix}`,
+      'auth/popup-closed-by-user': '',
+      'auth/cancelled-popup-request': '',
+      'auth/operation-not-allowed': `This sign-in provider is disabled in Firebase Console → Authentication → Sign-in method.${debugSuffix}`,
+      'auth/account-exists-with-different-credential': `An account already exists with this email using a different sign-in method. Sign in with your original method, then link Google from Account settings.${debugSuffix}`,
+      'auth/invalid-credential': `Incorrect email or password. Please check your details and try again.${debugSuffix}`,
+      'auth/wrong-password': `Incorrect password. Try again or use Forgot Password.${debugSuffix}`,
+      'auth/user-not-found': `No account found for this email address.${debugSuffix}`,
+      'auth/email-already-in-use': `An account already exists with this email. Switch to Log In or reset your password.${debugSuffix}`,
+      'auth/weak-password': `Password is too weak. Use at least 8 characters with letters and numbers.${debugSuffix}`,
+      'auth/invalid-email': `Please enter a valid email address.${debugSuffix}`,
+      'auth/too-many-requests': `Too many attempts. Please wait a few minutes before trying again.${debugSuffix}`,
+      'auth/network-request-failed': `Network error. Check your internet connection and try again.${debugSuffix}`,
+      'auth/user-token-expired': `Your session expired. Please sign in again.${debugSuffix}`,
+      'auth/requires-recent-login': `Please sign in again to complete this security-sensitive action.${debugSuffix}`,
+      'auth/invalid-api-key': `Firebase Web API key is invalid. Check web/config.js against your Firebase project settings.${debugSuffix}`,
+      'auth/user-disabled': `This account has been disabled. Contact support for help.${debugSuffix}`,
+      'auth/operation-not-supported-in-this-environment': `Popup sign-in is not supported in this browser environment.${debugSuffix}`,
+      'auth/timeout': `Sign-in timed out. Check your connection and try again.${debugSuffix}`
+    };
+    if (Object.prototype.hasOwnProperty.call(map, code)) return map[code];
+    return `Authentication could not be completed. Please try again.${debugSuffix}`;
+  }
+
+  function withAuthTimeout(promise, ms = AUTH_TIMEOUT_MS) {
+    let timer;
+    const timeoutPromise = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        const err = new Error('Auth request timed out');
+        err.code = 'auth/timeout';
+        reject(err);
+      }, ms);
+    });
+    return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timer));
+  }
+
+  function setAuthBusy(busy, actionLabel = '') {
+    authBusy = busy;
+    [authGoogleBtn, authSubmitBtn, authForgotBtn, authTabLogin, authTabSignup, authGuestBtn].forEach((b) => {
+      if (b) b.disabled = busy;
+    });
+    const isSignup = authMode === 'signup';
+    if (busy) {
+      if (actionLabel === 'google') authGoogleBtn.textContent = 'Connecting to Google...';
+      else if (actionLabel === 'email') authSubmitBtn.textContent = isSignup ? 'Creating account...' : 'Signing in...';
+      else if (actionLabel === 'reset') authForgotBtn.textContent = 'Sending reset link...';
+    } else {
+      authGoogleBtn.textContent = isSignup ? 'Sign Up with Google' : 'Continue with Google';
+      authSubmitBtn.textContent = isSignup ? 'Create Account with Email' : 'Log In with Email';
+      authForgotBtn.textContent = 'Forgot Password?';
+    }
+  }
+
+  function setAuthMessage(errMsg = '', infoMsg = '') {
+    authErrorBox.textContent = errMsg;
+    authErrorBox.classList.toggle('hidden', !errMsg);
+    authInfoBox.textContent = infoMsg;
+    authInfoBox.classList.toggle('hidden', !infoMsg);
+  }
+
+  function setAuthTab(mode) {
+    if (authBusy) return;
+    authMode = mode;
+    const isSignup = mode === 'signup';
+    authTabLogin.classList.toggle('active', !isSignup);
+    authTabSignup.classList.toggle('active', isSignup);
+    authTabLogin.setAttribute('aria-selected', String(!isSignup));
+    authTabSignup.setAttribute('aria-selected', String(isSignup));
+    authNameField.classList.toggle('hidden', !isSignup);
+    authConfirmField.classList.toggle('hidden', !isSignup);
+    authForgotRow.classList.toggle('hidden', isSignup);
+    authModalTitle.textContent = isSignup ? 'Create Your Space' : 'Welcome Back';
+    authGoogleBtn.textContent = isSignup ? 'Sign Up with Google' : 'Continue with Google';
+    authSubmitBtn.textContent = isSignup ? 'Create Account with Email' : 'Log In with Email';
+    authPwdInput.setAttribute('autocomplete', isSignup ? 'new-password' : 'current-password');
+    setAuthMessage('', '');
+  }
+
+  function syncAuthUI() {
+    const u = authState.user;
+    openAuthBtn.textContent = u ? (u.displayName?.split(' ')[0] || u.email?.split('@')[0] || 'Account') : 'Sign In';
+    authForm.classList.toggle('hidden', Boolean(u));
+    authGoogleBtn.classList.toggle('hidden', Boolean(u));
+    authSignedInBox.classList.toggle('hidden', !u);
+    if (u) {
+      authUserSummary.textContent = `Signed in as ${u.displayName || u.email || 'ToolVerse User'}${authState.isAdFree ? ' • Ad-Free Active' : ''}`;
+      if (!authErrorBox.classList.contains('hidden')) setAuthMessage('', '');
+    }
+    syncAdVisibility();
+  }
+
+  function syncAdVisibility() {
+    const hideForRoute = state.route === 'tool' || state.route === 'admin';
+    const shouldShow = !authState.isAdFree && authState.consent !== 'denied' && !hideForRoute;
+    adSlotShell.classList.toggle('hidden', !shouldShow);
+    if (shouldShow && authState.consent === 'granted' && !adsLoaded) {
+      lazyLoadWebAd();
+    }
+  }
+
+  function lazyLoadWebAd() {
+    const cfg = window.TOOLVERSE_ADS_CONFIG;
+    if (!cfg || !cfg.provider) return;
+    if (cfg.provider === 'adsense' && cfg.clientId && cfg.slotId) {
+      adsLoaded = true;
+      const ins = document.createElement('ins');
+      ins.className = 'adsbygoogle';
+      ins.style.display = 'block';
+      ins.dataset.adClient = cfg.clientId;
+      ins.dataset.adSlot = cfg.slotId;
+      ins.dataset.adFormat = 'auto';
+      ins.dataset.fullWidthResponsive = 'true';
+      adSlotContainer.replaceChildren(ins);
+      if (!document.querySelector('script[data-tv-adsense]')) {
+        const s = document.createElement('script');
+        s.async = true;
+        s.crossOrigin = 'anonymous';
+        s.dataset.tvAdsense = '1';
+        s.src = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(cfg.clientId)}`;
+        s.onload = () => { try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch {} };
+        document.head.appendChild(s);
+      } else {
+        try { (window.adsbygoogle = window.adsbygoogle || []).push({}); } catch {}
+      }
+    } else if (cfg.provider === 'gpt' && cfg.gptUnitPath) {
+      adsLoaded = true;
+      const slotDiv = document.createElement('div');
+      slotDiv.id = 'tv-gpt-banner';
+      adSlotContainer.replaceChildren(slotDiv);
+      window.googletag = window.googletag || { cmd: [] };
+      if (!document.querySelector('script[data-tv-gpt]')) {
+        const s = document.createElement('script');
+        s.async = true;
+        s.dataset.tvGpt = '1';
+        s.src = 'https://securepubads.g.doubleclick.net/tag/js/gpt.js';
+        document.head.appendChild(s);
+      }
+      window.googletag.cmd.push(() => {
+        window.googletag.defineSlot(cfg.gptUnitPath, [[320, 100], [728, 90]], 'tv-gpt-banner')?.addService(window.googletag.pubads());
+        window.googletag.pubads().enableSingleRequest();
+        window.googletag.enableServices();
+        window.googletag.display('tv-gpt-banner');
+      });
+    }
+  }
+
+  async function initFirebaseWebAuth() {
+    const cfg = window.TOOLVERSE_FIREBASE_CONFIG;
+    if (!cfg || !cfg.apiKey || !cfg.projectId) return null;
+    if (firebaseAuthCtx) return firebaseAuthCtx;
+    const base = 'https://www.gstatic.com/firebasejs/11.0.2';
+    const [appMod, authMod] = await Promise.all([
+      import(`${base}/firebase-app.js`),
+      import(`${base}/firebase-auth.js`)
+    ]);
+    const app = appMod.getApps().length ? appMod.getApps()[0] : appMod.initializeApp(cfg);
+    const auth = authMod.getAuth(app);
+    authMod.onAuthStateChanged(auth, (u) => {
+      authState.user = u ? { uid: u.uid, displayName: u.displayName, email: u.email } : null;
+      syncAuthUI();
+    });
+    firebaseAuthCtx = { auth, authMod };
+    if (!redirectChecked) {
+      redirectChecked = true;
+      try {
+        const res = await withAuthTimeout(authMod.getRedirectResult(auth));
+        if (res?.user) {
+          authModal.classList.add('hidden');
+          toast('Signed in with Google');
+        }
+      } catch (err) {
+        const msg = mapWebAuthError(err);
+        if (msg) {
+          setAuthMessage(msg, '');
+          authModal.classList.remove('hidden');
+        }
+      }
+    }
+    return firebaseAuthCtx;
+  }
+
+  openAuthBtn.addEventListener('click', () => {
+    if (!authBusy) setAuthMessage('', '');
+    authModal.classList.remove('hidden');
+  });
+  document.getElementById('closeAuthModalBtn').addEventListener('click', () => {
+    if (!authBusy) setAuthMessage('', '');
+    authModal.classList.add('hidden');
+  });
+  authGuestBtn.addEventListener('click', () => {
+    if (authBusy) return;
+    authModal.classList.add('hidden');
+    toast('Continuing in local/offline guest mode');
+  });
+  authTabLogin.addEventListener('click', () => setAuthTab('login'));
+  authTabSignup.addEventListener('click', () => setAuthTab('signup'));
+  authPwdToggle.addEventListener('click', () => {
+    const show = authPwdInput.type === 'password';
+    authPwdInput.type = show ? 'text' : 'password';
+    authPwdToggle.textContent = show ? 'Hide' : 'Show';
+  });
+
+  authGoogleBtn.addEventListener('click', async () => {
+    if (authBusy) return;
+    setAuthMessage('', '');
+    setAuthBusy(true, 'google');
+    try {
+      const ctx = await initFirebaseWebAuth();
+      if (!ctx) {
+        setAuthMessage('', 'Configure window.TOOLVERSE_FIREBASE_CONFIG in web/config.js (and uncomment the script tag in web/index.html) to enable Google Sign-In. Offline guest tools remain fully usable.');
+        return;
+      }
+      const provider = new ctx.authMod.GoogleAuthProvider();
+      provider.setCustomParameters({ prompt: 'select_account' });
+      try {
+        await withAuthTimeout(ctx.authMod.signInWithPopup(ctx.auth, provider));
+        authModal.classList.add('hidden');
+        toast('Signed in with Google');
+      } catch (popupErr) {
+        if (popupErr?.code === 'auth/popup-blocked' || popupErr?.code === 'auth/operation-not-supported-in-this-environment') {
+          setAuthMessage('', 'Redirecting to Google Sign-In...');
+          await ctx.authMod.signInWithRedirect(ctx.auth, provider);
+          return;
+        }
+        throw popupErr;
+      }
+    } catch (err) {
+      const msg = mapWebAuthError(err);
+      if (msg) setAuthMessage(msg, '');
+      if (err?.code === 'auth/account-exists-with-different-credential') {
+        setAuthMessage(msg, 'Tip: Switch to Log In with Email using the same address, then reconnect Google.');
+      }
+    } finally {
+      setAuthBusy(false);
+    }
+  });
+
+  authForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (authBusy) return;
+    setAuthMessage('', '');
+    const email = document.getElementById('authEmailInput').value.trim();
+    const password = authPwdInput.value;
+    const name = document.getElementById('authNameInput').value.trim();
+    const confirm = document.getElementById('authConfirmInput').value;
+
+    if (authMode === 'signup' && name.length < 2) return setAuthMessage('Please enter your full name.');
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setAuthMessage('Please enter a valid email address.');
+    if (password.length < 8) return setAuthMessage('Password must be at least 8 characters.');
+    if (authMode === 'signup' && password !== confirm) return setAuthMessage('Passwords do not match.');
+
+    setAuthBusy(true, 'email');
+    try {
+      const ctx = await initFirebaseWebAuth();
+      if (!ctx) {
+        setAuthMessage('', 'Add your Firebase Web config in web/config.js (and enable Email/Password in Firebase Console) to activate cloud sign-in. Offline workspace remains available.');
+        return;
+      }
+      if (authMode === 'signup') {
+        const cred = await withAuthTimeout(ctx.authMod.createUserWithEmailAndPassword(ctx.auth, email, password));
+        if (name) await withAuthTimeout(ctx.authMod.updateProfile(cred.user, { displayName: name }));
+        toast('Account created');
+      } else {
+        await withAuthTimeout(ctx.authMod.signInWithEmailAndPassword(ctx.auth, email, password));
+        toast('Signed in');
+      }
+      authModal.classList.add('hidden');
+    } catch (err) {
+      setAuthMessage(mapWebAuthError(err), '');
+    } finally {
+      setAuthBusy(false);
+    }
+  });
+
+  authForgotBtn.addEventListener('click', async () => {
+    if (authBusy) return;
+    setAuthMessage('', '');
+    const email = document.getElementById('authEmailInput').value.trim();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return setAuthMessage('Enter a valid email address above first.');
+    setAuthBusy(true, 'reset');
+    try {
+      const ctx = await initFirebaseWebAuth();
+      if (!ctx) {
+        setAuthMessage('', 'Configure window.TOOLVERSE_FIREBASE_CONFIG in web/config.js to send password reset emails.');
+        return;
+      }
+      await withAuthTimeout(ctx.authMod.sendPasswordResetEmail(ctx.auth, email));
+      setAuthMessage('', `If an account exists for ${email}, a password reset link has been sent.`);
+    } catch (err) {
+      setAuthMessage(mapWebAuthError(err), '');
+    } finally {
+      setAuthBusy(false);
+    }
+  });
+
+  document.getElementById('authSignOutBtn').addEventListener('click', async () => {
+    if (authBusy) return;
+    try {
+      const ctx = await initFirebaseWebAuth();
+      if (ctx) await withAuthTimeout(ctx.authMod.signOut(ctx.auth));
+    } catch {}
+    authState.user = null;
+    authState.isAdFree = false;
+    setAuthMessage('', '');
+    syncAuthUI();
+    authModal.classList.add('hidden');
+    toast('Signed out');
+  });
+
+  document.getElementById('openConsentBtn').addEventListener('click', () => consentModal.classList.remove('hidden'));
+  document.getElementById('closeConsentModalBtn').addEventListener('click', () => consentModal.classList.add('hidden'));
+  document.getElementById('consentAcceptBtn').addEventListener('click', () => {
+    authState.consent = 'granted';
+    localStorage.setItem('tv_ad_consent', 'granted');
+    consentModal.classList.add('hidden');
+    syncAdVisibility();
+    toast('Ad preferences saved');
+  });
+  document.getElementById('consentDeclineBtn').addEventListener('click', () => {
+    authState.consent = 'denied';
+    localStorage.setItem('tv_ad_consent', 'denied');
+    consentModal.classList.add('hidden');
+    syncAdVisibility();
+    toast('Ads disabled on this browser');
+  });
+
+  if ('IntersectionObserver' in window) {
+    const adObserver = new IntersectionObserver((entries) => {
+      if (entries.some((en) => en.isIntersecting) && !authState.isAdFree && authState.consent === 'granted' && !adsLoaded) {
+        lazyLoadWebAd();
+      }
+    }, { rootMargin: '120px' });
+    adObserver.observe(adSlotShell);
+  }
+
+  /* Update ad visibility whenever navigating */
+  const _origGo = go;
+  go = (route, opts = {}) => {
+    _origGo(route, opts);
+    syncAdVisibility();
+  };
+
   /* PWA Service Worker & Install Prompt */
   let deferredPrompt = null;
   window.addEventListener('beforeinstallprompt', (e) => {
@@ -341,4 +727,6 @@
   applyTheme(state.theme);
   syncBadges();
   render();
+  syncAuthUI();
+  initFirebaseWebAuth().catch(() => {});
 })();

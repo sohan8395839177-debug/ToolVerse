@@ -471,6 +471,175 @@ textarea { min-height: 110px; resize: vertical; }
 }
 
 @media print {
-  .sidebar, .topbar, .bottom-nav, .no-print { display: none !important; }
+  .sidebar, .topbar, .bottom-nav, .ad-slot-shell, .modal-backdrop, .no-print { display: none !important; }
   .content { max-width: none; padding: 0; }
 }
+
+/* CLS-Safe Non-Intrusive Ad Slot */
+.ad-slot-shell {
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto 28px;
+  padding: 0 24px;
+  contain: layout style;
+}
+.ad-slot-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 6px;
+  padding: 0 4px;
+}
+.ad-slot-label {
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+.ad-privacy-link {
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 4px 6px;
+}
+.ad-privacy-link:hover { text-decoration: underline; }
+.ad-slot-frame {
+  min-height: 100px;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  padding: 8px;
+}
+.ad-slot-placeholder {
+  font-size: 12px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+/* Unified Auth & Consent Modals */
+.modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  background: rgba(12, 15, 27, 0.62);
+  backdrop-filter: blur(8px);
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  overflow-y: auto;
+}
+.auth-modal {
+  position: relative;
+  width: 100%;
+  max-width: 460px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.36);
+}
+.consent-modal { max-width: 420px; }
+.auth-close-btn {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  z-index: 5;
+  min-width: 38px;
+  height: 38px;
+  border-radius: 999px;
+}
+.auth-hero {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  background: var(--grad-hero);
+  overflow: hidden;
+}
+.auth-hero img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.auth-hero-scrim {
+  position: absolute;
+  inset: 0;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: 6px;
+  color: #fff;
+  background: linear-gradient(90deg, rgba(21, 16, 59, 0.78) 0%, rgba(21, 16, 59, 0.36) 65%, transparent 100%);
+}
+.auth-hero-scrim h2 { margin: 0; font-size: 22px; font-weight: 800; }
+.auth-hero-scrim p { margin: 0; font-size: 13px; opacity: 0.92; max-width: 280px; }
+.auth-body { padding: 20px; display: flex; flex-direction: column; gap: 14px; }
+.auth-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface-2);
+  border-radius: 14px;
+}
+.auth-tab {
+  min-height: 44px;
+  border: 0;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--text-2);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.auth-tab.active {
+  background: var(--surface);
+  color: var(--primary);
+  box-shadow: var(--shadow-sm);
+}
+.auth-full-btn { width: 100%; min-height: 48px; }
+.auth-divider {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.auth-divider::before, .auth-divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--border);
+}
+.auth-form { display: flex; flex-direction: column; gap: 10px; }
+.password-wrap { position: relative; display: flex; align-items: center; }
+.password-wrap .input { padding-right: 68px; }
+.pwd-toggle-btn {
+  position: absolute;
+  right: 8px;
+  border: 0;
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  padding: 6px 8px;
+}
+.auth-row-end { display: flex; justify-content: flex-end; }
+.auth-guest-btn { align-self: center; min-height: 40px; }
+.auth-signed-in { display: flex; flex-direction: column; gap: 10px; }
+
+@media (max-width: 860px) {
+  .ad-slot-shell { padding: 0 14px; margin-bottom: 92px; }
+}
+

@@ -55,6 +55,7 @@ import com.example.registry.ToolRegistry
 import com.example.registry.ToolSortMode
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.ToolListRow
+import com.example.ads.CollapsibleBannerAdSlot
 import com.example.ui.theme.TvLightActiveBorder
 import com.example.ui.theme.TvPrimary
 
@@ -65,6 +66,8 @@ fun ExploreScreen(
     disabledToolIds: Set<String>,
     onOpenTool: (ToolDefinition) -> Unit,
     onToggleFavorite: (ToolDefinition) -> Unit,
+    canRequestAds: Boolean = false,
+    isAdFree: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var query by remember { mutableStateOf("") }
@@ -305,6 +308,16 @@ fun ExploreScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
+            }
+        }
+
+        if (!isAdFree && canRequestAds) {
+            item(key = "explore_banner_ad") {
+                Spacer(Modifier.height(6.dp))
+                CollapsibleBannerAdSlot(
+                    canRequestAds = canRequestAds,
+                    isAdFree = isAdFree
+                )
             }
         }
     }

@@ -41,9 +41,12 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 prefs.edit(commit = true) {
                     putString(DEBUG_SECRET_KEY, debugToken)
                 }
-                Log.d(TAG, "App Check debug secret configured.")
+                Log.d(TAG, "App Check debug secret configured from launch Intent.")
             } else {
-                Log.w(TAG, "No debug token found in Intent extra.")
+                Log.w(
+                    TAG,
+                    "No FIREBASE_APPCHECK_DEBUG_TOKEN Intent extra found. If requests fail with App Check 403, copy the token logged by 'DebugAppCheckProvider' and register it in Firebase Console -> App Check -> Apps -> Manage debug tokens."
+                )
             }
 
             FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
@@ -58,7 +61,7 @@ fun configureAppCheck(context: Context, intent: Intent?) {
                 )
                 Log.d(TAG, "RecaptchaAppCheckProviderFactory installed.")
             } else {
-                Log.e(TAG, "recaptcha_site_key resource string is blank.")
+                Log.e(TAG, "recaptcha_site_key resource string is blank — App Check release tokens cannot be generated.")
             }
         }
     } catch (e: Exception) {

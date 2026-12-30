@@ -25,12 +25,15 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.Logout
 import androidx.compose.material.icons.outlined.AdminPanelSettings
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DoneAll
 import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.PrivacyTip
+import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -67,6 +70,9 @@ import androidx.compose.ui.draw.shadow
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.GradientPrimaryButton
 import com.example.ui.components.Icon3DBadge
+import androidx.compose.ui.res.stringResource
+import com.example.R
+import com.example.ads.CollapsibleBannerAdSlot
 import com.example.ui.theme.TvGradients
 import com.example.ui.theme.TvLightActiveBorder
 import com.example.ui.theme.TvPrimary
@@ -93,7 +99,13 @@ fun AccountScreen(
     isGuestMode: Boolean = false,
     isSigningIn: Boolean = false,
     authError: String? = null,
+    onDismissAuthError: () -> Unit = {},
     onSignInClick: () -> Unit = {},
+    canRequestAds: Boolean = false,
+    isAdFree: Boolean = false,
+    isPrivacyOptionsRequired: Boolean = false,
+    onOpenPrivacyOptions: () -> Unit = {},
+    onWatchRewardedAd: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var feedbackText by remember { mutableStateOf("") }
@@ -155,7 +167,11 @@ fun AccountScreen(
                         Spacer(Modifier.height(6.dp))
                         Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(9.dp)) {
                             Text(
-                                "${profile?.planTier ?: "FREE"} Plan • $favoriteCount favorites • $reportCount reports",
+                                buildString {
+                                    append("${profile?.planTier ?: "FREE"} Plan")
+                                    if (isAdFree) append(" • ${stringResource(R.string.ads_ad_free_badge)}")
+                                    append(" • $favoriteCount favorites • $reportCount reports")
+                                },
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = MaterialTheme.colorScheme.primary,
@@ -186,6 +202,24 @@ fun AccountScreen(
                     AccountRow(Icons.Outlined.CreditCard, TvSecondary, "Plans & Billing", "Compare Free, Pro & Business tiers", onOpenBilling)
                     AccountRow(Icons.Outlined.AdminPanelSettings, TvSuccess, "Tool Registry Console", "Inspect 250 tools & toggle visibility", onOpenAdmin)
                     AccountRow(Icons.Outlined.Gavel, TvWarning, "Privacy & Disclaimers", "Local processing, IRS & AI notices", onOpenLegal)
+                    if (isPrivacyOptionsRequired) {
+                        AccountRow(
+                            Icons.Outlined.PrivacyTip,
+                            TvSecondary,
+                            stringResource(R.string.ads_privacy_choices),
+                            stringResource(R.string.ads_privacy_subtitle),
+                            onOpenPrivacyOptions
+                        )
+                    }
+                    if (!isAdFree && canRequestAds) {
+                        AccountRow(
+                            Icons.Outlined.VolunteerActivism,
+                            TvPrimary,
+                            stringResource(R.string.ads_rewarded_cta),
+                            "Watch a short optional ad to support free tools",
+                            onWatchRewardedAd
+                        )
+                    }
                 }
             }
         }
@@ -220,22 +254,38 @@ fun AccountScreen(
             }
         }
         item {
-            if (isGuestMode) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (!authError.isNullOrBlank()) {
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            modifier = Modifier.fillMaxWidth()
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (!authError.isNullOrBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = authError,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.padding(12.dp)
+                                modifier = Modifier.weight(1f).padding(vertical = 6.dp)
                             )
+                            IconButton(
+                                onClick = onDismissAuthError,
+                                modifier = Modifier.testTag("dismiss_auth_error_btn")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = "Dismiss error",
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
                         }
                     }
+                }
+                if (isGuestMode) {
                     GradientPrimaryButton(
                         text = if (isSigningIn) "Signing in..." else "Optional: Sync with Google",
                         isLoading = isSigningIn,
@@ -244,19 +294,28 @@ fun AccountScreen(
                         onClick = onSignInClick,
                         modifier = Modifier.fillMaxWidth().height(50.dp).testTag("optional_google_signin_btn")
                     )
+                } else {
+                    OutlinedButton(
+                        onClick = onSignOut,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth().height(50.dp).testTag("sign_out_btn")
+                    ) {
+                        Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Sign Out")
+                    }
                 }
-            } else {
-                OutlinedButton(
-                    onClick = onSignOut,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
-                    modifier = Modifier.fillMaxWidth().height(50.dp).testTag("sign_out_btn")
-                ) {
-                    Icon(Icons.AutoMirrored.Outlined.Logout, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Sign Out")
-                }
+            }
+        }
+
+        if (!isAdFree && canRequestAds) {
+            item(key = "account_banner_ad") {
+                CollapsibleBannerAdSlot(
+                    canRequestAds = canRequestAds,
+                    isAdFree = isAdFree
+                )
             }
         }
     }

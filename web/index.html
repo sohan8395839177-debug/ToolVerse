@@ -67,11 +67,23 @@
         <div class="topbar-actions">
           <button class="pill-btn hidden" id="installPwaBtn" aria-label="Install app">⬇ Install App</button>
           <button class="icon-btn" id="themeToggleTop" aria-label="Toggle dark mode" title="Toggle theme">☾</button>
+          <button class="pill-btn" id="openAuthBtn" aria-label="Sign in or manage account">Sign In</button>
           <button class="pill-btn primary-pill" id="openExploreTop">All 250</button>
         </div>
       </header>
 
       <main class="content" id="viewRoot" tabindex="-1"></main>
+
+      <!-- Non-intrusive, CLS-safe Ad Slot (hidden for Pro/ad-free users and active tool canvases) -->
+      <aside class="ad-slot-shell hidden" id="adSlotShell" aria-label="Sponsored content">
+        <div class="ad-slot-meta">
+          <span class="ad-slot-label">Sponsored</span>
+          <button class="ad-privacy-link" id="openConsentBtn" type="button">Privacy &amp; Ad Choices</button>
+        </div>
+        <div class="ad-slot-frame" id="adSlotContainer">
+          <span class="ad-slot-placeholder">Ad slot reserved (configure window.TOOLVERSE_ADS_CONFIG)</span>
+        </div>
+      </aside>
     </div>
   </div>
 
@@ -84,6 +96,86 @@
     <button class="bnav-item" data-route="favorites"><span>♥</span><small>Saved</small></button>
   </nav>
 
+  <!-- Unified Login / Sign-Up Modal -->
+  <div class="modal-backdrop hidden" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="auth-modal">
+      <button class="icon-btn auth-close-btn" id="closeAuthModalBtn" type="button" aria-label="Close sign in modal">✕</button>
+      <div class="auth-hero">
+        <img src="auth-hero.jpg" alt="ToolVerse 3D workspace banner" loading="lazy" />
+        <div class="auth-hero-scrim">
+          <span class="hero-kicker">✦ ToolVerse Account</span>
+          <h2 id="authModalTitle">Welcome Back</h2>
+          <p>Sync favorites, notes &amp; reports across Android and Web.</p>
+        </div>
+      </div>
+
+      <div class="auth-body">
+        <div class="auth-tabs" role="tablist">
+          <button class="auth-tab active" id="authTabLogin" role="tab" aria-selected="true" type="button">Log In</button>
+          <button class="auth-tab" id="authTabSignup" role="tab" aria-selected="false" type="button">Sign Up</button>
+        </div>
+
+        <button class="btn btn-primary auth-full-btn" id="authGoogleBtn" type="button">Continue with Google</button>
+
+        <div class="auth-divider"><span>or with email</span></div>
+
+        <form id="authForm" class="auth-form" novalidate>
+          <div class="field hidden" id="authNameField">
+            <label for="authNameInput">Full Name</label>
+            <input class="input" id="authNameInput" type="text" autocomplete="name" placeholder="Your name" />
+          </div>
+          <div class="field">
+            <label for="authEmailInput">Email Address</label>
+            <input class="input" id="authEmailInput" type="email" autocomplete="email" placeholder="you@example.com" required />
+          </div>
+          <div class="field">
+            <label for="authPasswordInput">Password</label>
+            <div class="password-wrap">
+              <input class="input" id="authPasswordInput" type="password" autocomplete="current-password" placeholder="Minimum 8 characters" required />
+              <button class="pwd-toggle-btn" id="authPwdToggle" type="button" aria-label="Show password">Show</button>
+            </div>
+          </div>
+          <div class="field hidden" id="authConfirmField">
+            <label for="authConfirmInput">Confirm Password</label>
+            <input class="input" id="authConfirmInput" type="password" autocomplete="new-password" placeholder="Re-enter password" />
+          </div>
+
+          <div class="auth-row-end" id="authForgotRow">
+            <button class="ad-privacy-link" id="authForgotBtn" type="button">Forgot Password?</button>
+          </div>
+
+          <div class="err-box hidden" id="authErrorBox" role="alert"></div>
+          <div class="info-box hidden" id="authInfoBox" role="status"></div>
+
+          <button class="btn auth-full-btn" id="authSubmitBtn" type="submit">Log In with Email</button>
+        </form>
+
+        <button class="ad-privacy-link auth-guest-btn" id="authGuestBtn" type="button">Continue Offline as Guest</button>
+        <div class="auth-signed-in hidden" id="authSignedInBox">
+          <div class="info-box" id="authUserSummary"></div>
+          <button class="btn btn-danger auth-full-btn" id="authSignOutBtn" type="button">Sign Out</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Consent / CMP Modal -->
+  <div class="modal-backdrop hidden" id="consentModal" role="dialog" aria-modal="true" aria-labelledby="consentModalTitle">
+    <div class="auth-modal consent-modal">
+      <button class="icon-btn auth-close-btn" id="closeConsentModalBtn" type="button" aria-label="Close privacy modal">✕</button>
+      <div class="auth-body">
+        <h2 id="consentModalTitle" style="margin:0;">Privacy &amp; Ad Preferences</h2>
+        <p style="margin:0;color:var(--text-2);font-size:14px;line-height:1.5;">
+          ToolVerse keeps calculator, PDF, and image processing local in your browser. Choose whether to allow non-intrusive ad slots that keep free tools running.
+        </p>
+        <div class="hero-cta-row">
+          <button class="btn btn-primary" id="consentAcceptBtn" type="button">Allow Ads</button>
+          <button class="btn" id="consentDeclineBtn" type="button">Disable Ads</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast Snackbar -->
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
@@ -91,6 +183,8 @@
   <script src="engines.js"></script>
   <script src="media-engines.js"></script>
   <script src="workspaces.js"></script>
+  <!-- Optional: copy web/config.example.js to web/config.js and uncomment below to enable Firebase Web Auth & Ads -->
+  <!-- <script src="config.js"></script> -->
   <script src="app.js"></script>
 </body>
 </html>

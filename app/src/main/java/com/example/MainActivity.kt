@@ -40,6 +40,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -49,9 +50,16 @@ import androidx.compose.ui.unit.dp
 import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.ads.AdsConsentManager
+import com.example.ads.ToolVerseAdManager
 import com.example.firebase.ToolVerseRepository
+import com.example.firebase.attemptAutoSignIn
 import com.example.firebase.configureAppCheck
+import com.example.firebase.findActivity
+import com.example.firebase.linkPendingGoogleCredentialIfAvailable
+import com.example.firebase.mapAuthError
 import com.example.firebase.onGoogleSignInClicked
+import com.example.firebase.sendToolVersePasswordReset
 import com.example.firebase.signOutFromToolVerse
 import com.example.registry.ToolDefinition
 import com.example.ui.components.ToolVerseLogoMark
@@ -120,8 +128,23 @@ private fun ToolVerseRoot() {
 
     var currentUser by remember { mutableStateOf<FirebaseUser?>(auth?.currentUser) }
     var guestModeActive by rememberSaveable { mutableStateOf(false) }
+    var autoSignInAttempted by rememberSaveable { mutableStateOf(false) }
     var authBusy by remember { mutableStateOf(false) }
+    var emailBusy by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
+    var authInfo by remember { mutableStateOf<String?>(null) }
+
+    val consentManager = remember(context) { AdsConsentManager(context.applicationContext) }
+    val adManager = remember(context, consentManager) { ToolVerseAdManager(context.applicationContext, consentManager) }
+    val canRequestAds by consentManager.canRequestAds.collectAsStateWithLifecycle()
+    val isPrivacyOptionsRequired by consentManager.isPrivacyOptionsRequired.collectAsStateWithLifecycle()
+
+    LaunchedEffect(context) {
+        val activity = context.findActivity()
+        if (activity != null) {
+            consentManager.gatherConsent(activity)
+        }
+    }
 
     DisposableEffect(auth) {
         if (auth == null) {
@@ -135,28 +158,66 @@ private fun ToolVerseRoot() {
         }
     }
 
+    // Attempt silent Google One Tap sign-in once on initial unauthenticated launch.
+    LaunchedEffect(auth, currentUser, guestModeActive) {
+        if (auth != null && currentUser == null && !guestModeActive && !autoSignInAttempted) {
+            autoSignInAttempted = true
+            attemptAutoSignIn(
+                context = context,
+                credentialManager = credentialManager.value,
+                onAuthSuccess = {
+                    authError = null
+                    authInfo = null
+                    currentUser = auth.currentUser
+                },
+                onUnauthenticated = { /* Stay on AuthScreen cleanly */ },
+                scope = scope
+            )
+        }
+    }
+
     val user = currentUser
     val appContext = context.applicationContext
+
+    fun checkAndLinkPendingGoogleCredential() {
+        scope.launch {
+            linkPendingGoogleCredentialIfAvailable()
+                .onSuccess { linked ->
+                    if (linked) {
+                        authInfo = "Your Google account has been linked to this profile."
+                    }
+                }
+                .onFailure { err ->
+                    authError = mapAuthError(err)
+                }
+        }
+    }
 
     if (user == null && !guestModeActive) {
         ToolVerseTheme(darkTheme = isSystemInDarkTheme()) {
             AuthScreen(
                 isSigningIn = authBusy,
+                isEmailBusy = emailBusy,
                 errorMessage = authError,
+                infoMessage = authInfo,
                 onSignInClick = {
+                    if (authBusy || emailBusy) return@AuthScreen
                     if (auth == null) {
                         authError = "Firebase is not configured in this APK build. Add GOOGLE_SERVICES_JSON in GitHub Secrets and rebuild."
                         return@AuthScreen
                     }
                     authBusy = true
                     authError = null
+                    authInfo = null
                     onGoogleSignInClicked(
                         context = context,
                         credentialManager = credentialManager.value,
                         onAuthSuccess = {
                             authBusy = false
                             authError = null
+                            authInfo = null
                             currentUser = auth.currentUser
+                            checkAndLinkPendingGoogleCredential()
                         },
                         onAuthError = { msg ->
                             authBusy = false
@@ -165,6 +226,26 @@ private fun ToolVerseRoot() {
                         scope = scope,
                         onAuthCancelled = { authBusy = false }
                     )
+                },
+                onSendPasswordReset = { email ->
+                    if (authBusy || emailBusy) return@AuthScreen
+                    emailBusy = true
+                    authError = null
+                    authInfo = null
+                    sendToolVersePasswordReset(
+                        context = context,
+                        email = email,
+                        scope = scope,
+                        onSuccess = { msg -> authInfo = msg },
+                        onError = { msg -> authError = msg },
+                        onComplete = { emailBusy = false }
+                    )
+                },
+                onContinueAsGuest = {
+                    if (authBusy || emailBusy) return@AuthScreen
+                    authError = null
+                    authInfo = null
+                    guestModeActive = true
                 }
             )
         }
@@ -220,7 +301,13 @@ private fun ToolVerseRoot() {
                 aiVm = aiVm,
                 isSigningIn = authBusy,
                 authError = authError,
+                onDismissAuthError = { authError = null },
+                consentManager = consentManager,
+                adManager = adManager,
+                canRequestAds = canRequestAds,
+                isPrivacyOptionsRequired = isPrivacyOptionsRequired,
                 onSignInClick = {
+                    if (authBusy || emailBusy) return@ToolVerseAppShell
                     if (auth == null) {
                         authError = "Firebase is not configured in this APK build. Add GOOGLE_SERVICES_JSON in GitHub Secrets and rebuild to enable optional Google Sync."
                         return@ToolVerseAppShell
@@ -234,6 +321,7 @@ private fun ToolVerseRoot() {
                             authBusy = false
                             authError = null
                             currentUser = auth.currentUser
+                            checkAndLinkPendingGoogleCredential()
                         },
                         onAuthError = { msg ->
                             authBusy = false
@@ -245,8 +333,13 @@ private fun ToolVerseRoot() {
                 },
                 onSignOut = {
                     signOutFromToolVerse(credentialManager.value, scope) {
+                        authBusy = false
+                        emailBusy = false
+                        authError = null
+                        authInfo = null
                         currentUser = null
                         guestModeActive = false
+                        autoSignInAttempted = true
                     }
                 }
             )
@@ -260,6 +353,11 @@ private fun ToolVerseAppShell(
     aiVm: AiViewModel,
     isSigningIn: Boolean,
     authError: String?,
+    onDismissAuthError: () -> Unit,
+    consentManager: AdsConsentManager,
+    adManager: ToolVerseAdManager,
+    canRequestAds: Boolean,
+    isPrivacyOptionsRequired: Boolean,
     onSignInClick: () -> Unit,
     onSignOut: () -> Unit
 ) {
@@ -282,6 +380,20 @@ private fun ToolVerseAppShell(
     val imageState by aiVm.imageState.collectAsStateWithLifecycle()
 
     val profile = (profileState as? DataState.Success)?.data
+    val isAdFree = remember(profile) {
+        profile?.adsRemoved == true ||
+            (profile?.planTier?.uppercase() in setOf("PRO", "BUSINESS"))
+    }
+    val hostContext = LocalContext.current
+
+    LaunchedEffect(canRequestAds, isAdFree) {
+        if (isAdFree || !canRequestAds) {
+            adManager.clearAds()
+        } else {
+            adManager.preloadAds(isAdFree = false)
+        }
+    }
+
     val systemDark = isSystemInDarkTheme()
     var darkModeOverride by remember { mutableStateOf<Boolean?>(null) }
     val isDarkMode = darkModeOverride ?: profile?.darkMode ?: systemDark
@@ -344,7 +456,13 @@ private fun ToolVerseAppShell(
                     onOpenProductivity = { activeTool = null; currentTab = TopTab.TASKS.ordinal },
                     onRunAiTool = aiVm::runToolPrompt,
                     onResetAiTool = aiVm::resetToolAi,
-                    onSaveReport = { title, summary, payload -> mainVm.saveReport(tool, title, summary, payload) },
+                    onSaveReport = { title, summary, payload ->
+                        mainVm.saveReport(tool, title, summary, payload)
+                        adManager.recordMilestoneAndMaybeShowInterstitial(
+                            activity = hostContext.findActivity(),
+                            isAdFree = isAdFree
+                        )
+                    },
                     onToast = mainVm::showMessage
                 )
             }
@@ -461,7 +579,9 @@ private fun ToolVerseAppShell(
                                         favoriteIds = favoriteIds,
                                         disabledToolIds = disabledIds,
                                         onOpenTool = ::openTool,
-                                        onToggleFavorite = mainVm::toggleFavorite
+                                        onToggleFavorite = mainVm::toggleFavorite,
+                                        canRequestAds = canRequestAds,
+                                        isAdFree = isAdFree
                                     )
                                     TopTab.AI -> AiStudioScreen(
                                         selectedPersona = selectedPersona,
@@ -512,7 +632,29 @@ private fun ToolVerseAppShell(
                                         isGuestMode = mainVm.isGuestMode,
                                         isSigningIn = isSigningIn,
                                         authError = authError,
-                                        onSignInClick = onSignInClick
+                                        onDismissAuthError = onDismissAuthError,
+                                        onSignInClick = onSignInClick,
+                                        canRequestAds = canRequestAds,
+                                        isAdFree = isAdFree,
+                                        isPrivacyOptionsRequired = isPrivacyOptionsRequired,
+                                        onOpenPrivacyOptions = {
+                                            val activity = hostContext.findActivity()
+                                            if (activity != null) {
+                                                consentManager.showPrivacyOptionsForm(activity) { err ->
+                                                    if (!err.isNullOrBlank()) mainVm.showMessage(err)
+                                                }
+                                            }
+                                        },
+                                        onWatchRewardedAd = {
+                                            adManager.showRewardedAd(
+                                                activity = hostContext.findActivity(),
+                                                isAdFree = isAdFree,
+                                                onRewardEarned = {
+                                                    mainVm.showMessage("Thank you for supporting ToolVerse!")
+                                                },
+                                                onUnavailable = mainVm::showMessage
+                                            )
+                                        }
                                     )
                                 }
                             }

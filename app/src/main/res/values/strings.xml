@@ -1,3 +1,17 @@
 <resources>
     <string name="app_name">ToolVerse</string>
+    <string name="auth_tagline">Everything You Need. One Smart Space.</string>
+    <string name="auth_tab_login">Log In</string>
+    <string name="auth_tab_signup">Sign Up</string>
+    <string name="auth_continue_google">Continue with Google</string>
+    <string name="auth_signup_google">Sign Up with Google</string>
+    <string name="auth_continue_guest">Continue Offline as Guest</string>
+    <string name="auth_forgot_password">Forgot Password?</string>
+    <string name="auth_security_note">Secured with Google Sign-In &amp; Firebase App Check.</string>
+    <string name="ads_privacy_choices">Privacy &amp; Ad Choices</string>
+    <string name="ads_privacy_subtitle">Manage consent and personalized ad preferences</string>
+    <string name="ads_ad_free_badge">Ad-Free Active</string>
+    <string name="ads_banner_label">Sponsored</string>
+    <string name="ads_rewarded_cta">Support ToolVerse (Optional Ad)</string>
 </resources>
+
