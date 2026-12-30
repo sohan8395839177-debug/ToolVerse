@@ -44,6 +44,13 @@ data class FaviconBundleResult(
     val htmlSnippet: String
 )
 
+data class PdfToJpgResult(
+    val files: List<File>,
+    val totalPages: Int,
+    val previewBitmap: Bitmap?,
+    val totalBytes: Long
+)
+
 enum class BeautifyTheme(val label: String, val colors: IntArray) {
     INDIGO("Indigo", intArrayOf(0xFF6C4DFF.toInt(), 0xFF805CFF.toInt(), 0xFF3B82F6.toInt())),
     OCEAN("Ocean", intArrayOf(0xFF0EA5E9.toInt(), 0xFF2563EB.toInt())),
@@ -271,23 +278,55 @@ object PdfAndImageStudioEngine {
         }
     }
 
-    fun savePdfToDownloads(context: Context, sourceFile: File, displayName: String): Result<String> = runCatching {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, displayName)
-                put(MediaStore.Downloads.MIME_TYPE, "application/pdf")
-                put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/ToolVerse")
+    fun renderPdfToJpgs(
+        context: Context,
+        sourceUri: Uri,
+        quality: Int = 88,
+        scale: Float = 1.5f,
+        maxPages: Int = 30
+    ): Result<PdfToJpgResult> = runCatching {
+        val tmp = copyUriToTempPdf(context, sourceUri, "pdf2jpg")
+        val outFiles = mutableListOf<File>()
+        var preview: Bitmap? = null
+        var totalBytes = 0L
+        try {
+            ParcelFileDescriptor.open(tmp, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                PdfRenderer(pfd).use { renderer ->
+                    val count = minOf(renderer.pageCount, maxPages)
+                    require(count > 0) { "This PDF contains no readable pages." }
+                    val safeScale = scale.coerceIn(0.6f, 2.5f)
+                    val safeQuality = quality.coerceIn(40, 100)
+                    val stamp = System.currentTimeMillis()
+                    for (i in 0 until count) {
+                        val page = renderer.openPage(i)
+                        val w = (page.width * safeScale).toInt().coerceIn(320, 2200)
+                        val h = (page.height * safeScale).toInt().coerceIn(320, 2800)
+                        val bmp = createBitmap(w, h)
+                        bmp.eraseColor(Color.WHITE)
+                        page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                        page.close()
+
+                        if (preview == null) {
+                            preview = bmp.copy(Bitmap.Config.ARGB_8888, false)
+                        }
+                        val outFile = File(context.cacheDir, "ToolVerse_Page_${i + 1}_$stamp.jpg")
+                        FileOutputStream(outFile).use { fos ->
+                            bmp.compress(Bitmap.CompressFormat.JPEG, safeQuality, fos)
+                        }
+                        totalBytes += outFile.length()
+                        outFiles.add(outFile)
+                        bmp.recycle()
+                    }
+                    PdfToJpgResult(outFiles, renderer.pageCount, preview, totalBytes)
+                }
             }
-            val uri = context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: throw IllegalStateException("Unable to save PDF to Downloads.")
-            context.contentResolver.openOutputStream(uri)?.use { out ->
-                sourceFile.inputStream().use { it.copyTo(out) }
-            }
-            "Saved to Downloads/ToolVerse/$displayName"
-        } else {
-            "Saved locally: ${sourceFile.name}"
+        } finally {
+            tmp.delete()
         }
     }
+
+    fun savePdfToDownloads(context: Context, sourceFile: File, displayName: String): Result<String> =
+        saveFileToDownloads(context, sourceFile, displayName, "application/pdf")
 
     fun readExifMetadata(context: Context, uri: Uri): Result<List<Pair<String, String>>> = runCatching {
         val stream = context.contentResolver.openInputStream(uri)
@@ -432,6 +471,7 @@ object PdfAndImageStudioEngine {
     }
 
     fun saveFileToDownloads(context: Context, sourceFile: File, displayName: String, mimeType: String): Result<String> = runCatching {
+        require(sourceFile.exists() && sourceFile.length() > 0L) { "Output file is empty or missing." }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val values = ContentValues().apply {
                 put(MediaStore.Downloads.DISPLAY_NAME, displayName)
@@ -442,10 +482,14 @@ object PdfAndImageStudioEngine {
                 ?: throw IllegalStateException("Unable to save file to Downloads.")
             context.contentResolver.openOutputStream(uri)?.use { out ->
                 sourceFile.inputStream().use { it.copyTo(out) }
-            }
+            } ?: throw IllegalStateException("Unable to open Downloads output stream.")
             "Saved to Downloads/ToolVerse/$displayName"
         } else {
-            "Saved locally: ${sourceFile.name}"
+            val appDir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS) ?: context.filesDir, "ToolVerse")
+            appDir.mkdirs()
+            val dest = File(appDir, displayName)
+            sourceFile.copyTo(dest, overwrite = true)
+            "Saved to app Downloads: ToolVerse/$displayName"
         }
     }
 }

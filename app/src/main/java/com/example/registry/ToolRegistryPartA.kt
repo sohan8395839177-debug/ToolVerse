@@ -47,7 +47,7 @@ internal fun buildToolsPartA(): List<ToolDefinition> = listOf(
     tool(5, "Word to PDF", "pdf-docs", "Convert .DOCX Word documents into multi-page A4 PDFs locally.", "picture_as_pdf", ToolWorkspaceType.WORD_TO_PDF, score = 82),
     tool(6, "PDF to Excel", "pdf-docs", "Extract tables from PDFs via Gemini Vision into Excel-ready .CSV.", "bar_chart", ToolWorkspaceType.PDF_TO_EXCEL, ProcessingType.AI_CLOUD, AccessLevel.PRO, score = 74),
     tool(7, "PDF to PowerPoint", "pdf-docs", "Turn PDF pages into a real .PPTX slide deck on-device.", "analytics", ToolWorkspaceType.PDF_TO_PPTX, ProcessingType.ON_DEVICE, AccessLevel.PRO, score = 62),
-    tool(8, "PDF to JPG", "pdf-docs", "Render PDF pages as crisp JPG image files.", "image", ToolWorkspaceType.PDF_COMPRESSOR, score = 78),
+    tool(8, "PDF to JPG", "pdf-docs", "Render PDF pages as crisp JPG image files.", "image", ToolWorkspaceType.PDF_TO_JPG, score = 78),
     tool(9, "JPG to PDF", "pdf-docs", "Convert selected photos into a clean A4 PDF document on-device.", "picture_as_pdf", ToolWorkspaceType.IMAGE_TO_PDF, popular = true, score = 76),
     tool(10, "PDF Page Rotator", "pdf-docs", "Rotate all PDF pages by 90°, 180°, or 270° locally.", "rotate_right", ToolWorkspaceType.PDF_ROTATOR, score = 58),
     tool(11, "PDF Watermark Adder", "pdf-docs", "Stamp custom diagonal text watermarks on every PDF page.", "branding_watermark", ToolWorkspaceType.PDF_WATERMARK, score = 60),

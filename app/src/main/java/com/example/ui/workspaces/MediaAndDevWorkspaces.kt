@@ -3,6 +3,7 @@ package com.example.ui.workspaces
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import androidx.core.graphics.toColorInt
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -68,6 +69,7 @@ import com.example.engine.CompressedPdfResult
 import com.example.engine.HealthAndUnitEngine
 import com.example.engine.ImageFilterPreset
 import com.example.engine.MediaProcessingEngine
+import com.example.engine.PdfAndImageStudioEngine
 import com.example.engine.QrCodeEngine
 import com.example.engine.TextDevSecurityEngine
 import com.example.registry.ToolDefinition
@@ -137,6 +139,21 @@ fun PdfCompressorWorkspace(onToast: (String) -> Unit) {
                         Image(bitmap = bmp.asImageBitmap(), contentDescription = "First page preview", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)))
                     }
                     Text("Saved locally to app cache: ${r.outputFile.name}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    GradientPrimaryButton(
+                        text = "Save PDF to Downloads",
+                        leadingIcon = Icons.Outlined.Download,
+                        onClick = {
+                            scope.launch {
+                                val msg = withContext(Dispatchers.IO) {
+                                    PdfAndImageStudioEngine.savePdfToDownloads(
+                                        context, r.outputFile, "ToolVerse_Compressed_${System.currentTimeMillis()}.pdf"
+                                    )
+                                }
+                                msg.onSuccess(onToast).onFailure { onToast(it.message ?: "Save failed.") }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("save_compressed_pdf_btn")
+                    )
                 }
             }
         }
@@ -195,7 +212,7 @@ fun ImageResizerWorkspace(onToast: (String) -> Unit) {
                 val src = sourceBmp ?: return@Button
                 val fmt = when (format) {
                     "PNG" -> Bitmap.CompressFormat.PNG
-                    "WEBP" -> @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP
+                    "WEBP" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) Bitmap.CompressFormat.WEBP_LOSSY else @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP
                     else -> Bitmap.CompressFormat.JPEG
                 }
                 scope.launch {
@@ -220,8 +237,12 @@ fun ImageResizerWorkspace(onToast: (String) -> Unit) {
                     onClick = {
                         val mime = if (format == "PNG") "image/png" else if (format == "WEBP") "image/webp" else "image/jpeg"
                         val ext = format.lowercase()
-                        MediaProcessingEngine.saveImageToGallery(context, bytes, "ToolVerse_Resized_${System.currentTimeMillis()}.$ext", mime)
-                            .onSuccess { onToast(it) }.onFailure { onToast(it.message ?: "Save failed.") }
+                        scope.launch {
+                            val msg = withContext(Dispatchers.IO) {
+                                MediaProcessingEngine.saveImageToGallery(context, bytes, "ToolVerse_Resized_${System.currentTimeMillis()}.$ext", mime)
+                            }
+                            msg.onSuccess { onToast(it) }.onFailure { onToast(it.message ?: "Save failed.") }
+                        }
                     },
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth().height(48.dp)
@@ -296,10 +317,14 @@ fun ImageFilterStudioWorkspace(onToast: (String) -> Unit) {
         previewBmp?.let { bmp ->
             Button(
                 onClick = {
-                    val bos = ByteArrayOutputStream()
-                    bmp.compress(Bitmap.CompressFormat.PNG, 100, bos)
-                    MediaProcessingEngine.saveImageToGallery(context, bos.toByteArray(), "ToolVerse_Edit_${System.currentTimeMillis()}.png", "image/png")
-                        .onSuccess { onToast(it) }.onFailure { onToast(it.message ?: "Save failed.") }
+                    scope.launch {
+                        val msg = withContext(Dispatchers.IO) {
+                            val bos = ByteArrayOutputStream()
+                            bmp.compress(Bitmap.CompressFormat.PNG, 100, bos)
+                            MediaProcessingEngine.saveImageToGallery(context, bos.toByteArray(), "ToolVerse_Edit_${System.currentTimeMillis()}.png", "image/png")
+                        }
+                        msg.onSuccess { onToast(it) }.onFailure { onToast(it.message ?: "Save failed.") }
+                    }
                 },
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
@@ -316,6 +341,7 @@ fun ImageFilterStudioWorkspace(onToast: (String) -> Unit) {
 @Composable
 fun QrGeneratorWorkspace(onToast: (String) -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var text by remember { mutableStateOf("https://toolverse.app") }
     var darkStyle by remember { mutableStateOf(true) }
     var qrBmp by remember { mutableStateOf<Bitmap?>(null) }
@@ -352,10 +378,14 @@ fun QrGeneratorWorkspace(onToast: (String) -> Unit) {
                 text = "Save QR PNG to Gallery",
                 leadingIcon = Icons.Outlined.Download,
                 onClick = {
-                    val bos = ByteArrayOutputStream()
-                    bmp.compress(Bitmap.CompressFormat.PNG, 100, bos)
-                    MediaProcessingEngine.saveImageToGallery(context, bos.toByteArray(), "ToolVerse_QR_${System.currentTimeMillis()}.png", "image/png")
-                        .onSuccess { onToast(it) }.onFailure { onToast(it.message ?: "Failed to save QR") }
+                    scope.launch {
+                        val msg = withContext(Dispatchers.IO) {
+                            val bos = ByteArrayOutputStream()
+                            bmp.compress(Bitmap.CompressFormat.PNG, 100, bos)
+                            MediaProcessingEngine.saveImageToGallery(context, bos.toByteArray(), "ToolVerse_QR_${System.currentTimeMillis()}.png", "image/png")
+                        }
+                        msg.onSuccess { onToast(it) }.onFailure { onToast(it.message ?: "Failed to save QR") }
+                    }
                 },
                 modifier = Modifier.fillMaxWidth().testTag("qr_save_btn")
             )
@@ -411,11 +441,48 @@ fun JsonFormatterWorkspace(onSaveReport: (String, String, String) -> Unit, onToa
 fun DeveloperUtilityWorkspace(tool: ToolDefinition, onToast: (String) -> Unit) {
     val context = LocalContext.current
     val slug = (tool.name + " " + tool.slug).lowercase()
-    var input by remember { mutableStateOf(if ("color" in slug || "hex" in slug) "#6C4DFF" else if ("time" in slug || "epoch" in slug) (System.currentTimeMillis() / 1000).toString() else "Hello ToolVerse!") }
-    var second by remember { mutableStateOf(if ("regex" in slug) "\\b[A-Za-z]+\\b" else "newsletter") }
-    var third by remember { mutableStateOf("email") }
-    var fourth by remember { mutableStateOf("launch") }
-    var output by remember { mutableStateOf("") }
+    var input by remember(tool.id) { mutableStateOf(if ("color" in slug || "hex" in slug) "#6C4DFF" else if ("time" in slug || "epoch" in slug) (System.currentTimeMillis() / 1000).toString() else "Hello ToolVerse!") }
+    var second by remember(tool.id) { mutableStateOf(if ("regex" in slug) "\\b[A-Za-z]+\\b" else "newsletter") }
+    var third by remember(tool.id) { mutableStateOf("email") }
+    var fourth by remember(tool.id) { mutableStateOf("launch") }
+    var output by remember(tool.id) { mutableStateOf("") }
+
+    val actions = listOf(
+        "Base64 Enc" to { TextDevSecurityEngine.encodeBase64(input) },
+        "Base64 Dec" to { TextDevSecurityEngine.decodeBase64(input) },
+        "URL Enc" to { TextDevSecurityEngine.encodeUrl(input) },
+        "URL Dec" to { TextDevSecurityEngine.decodeUrl(input) },
+        "SHA-256" to { TextDevSecurityEngine.hashText(input, "SHA-256") },
+        "MD5" to { TextDevSecurityEngine.hashText(input, "MD5") },
+        "5 UUIDs" to { TextDevSecurityEngine.generateUuids(5) },
+        "Decode JWT" to { TextDevSecurityEngine.decodeJwt(input) },
+        "Test Regex" to { TextDevSecurityEngine.testRegex(second, input) },
+        "Format SQL" to { TextDevSecurityEngine.formatSql(input) },
+        "Color HEX" to { TextDevSecurityEngine.convertHexColor(input) },
+        "Timestamp" to { TextDevSecurityEngine.convertTimestamp(input) },
+        "Build UTM" to { TextDevSecurityEngine.buildUtmUrl(input, second, third, fourth) }
+    )
+    val primaryLabel = remember(tool.id) {
+        when {
+            "url" in slug && "decode" in slug -> "URL Dec"
+            "url" in slug -> "URL Enc"
+            "base64" in slug && "decode" in slug -> "Base64 Dec"
+            "base64" in slug -> "Base64 Enc"
+            "md5" in slug -> "MD5"
+            "sha" in slug || "hash" in slug -> "SHA-256"
+            "uuid" in slug || "guid" in slug -> "5 UUIDs"
+            "jwt" in slug -> "Decode JWT"
+            "regex" in slug -> "Test Regex"
+            "sql" in slug -> "Format SQL"
+            "color" in slug || "hex" in slug -> "Color HEX"
+            "time" in slug || "epoch" in slug -> "Timestamp"
+            "utm" in slug -> "Build UTM"
+            else -> "Base64 Enc"
+        }
+    }
+    val orderedActions = remember(tool.id, primaryLabel, input, second, third, fourth) {
+        actions.sortedBy { if (it.first == primaryLabel) 0 else 1 }
+    }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(value = input, onValueChange = { input = it }, label = { Text("Input / URL / Pattern Target") }, minLines = 3, maxLines = 6, modifier = Modifier.fillMaxWidth())
@@ -428,19 +495,13 @@ fun DeveloperUtilityWorkspace(tool: ToolDefinition, onToast: (String) -> Unit) {
             OutlinedTextField(value = fourth, onValueChange = { fourth = it }, label = { Text("Campaign") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { Button(onClick = { output = TextDevSecurityEngine.encodeBase64(input) }) { Text("Base64 Enc") } }
-            item { OutlinedButton(onClick = { output = TextDevSecurityEngine.decodeBase64(input) }) { Text("Base64 Dec") } }
-            item { OutlinedButton(onClick = { output = TextDevSecurityEngine.encodeUrl(input) }) { Text("URL Enc") } }
-            item { OutlinedButton(onClick = { output = TextDevSecurityEngine.decodeUrl(input) }) { Text("URL Dec") } }
-            item { OutlinedButton(onClick = { output = TextDevSecurityEngine.hashText(input, "SHA-256") }) { Text("SHA-256") } }
-            item { OutlinedButton(onClick = { output = TextDevSecurityEngine.hashText(input, "MD5") }) { Text("MD5") } }
-            item { OutlinedButton(onClick = { output = TextDevSecurityEngine.generateUuids(5) }) { Text("5 UUIDs") } }
-            item { OutlinedButton(onClick = { output = TextDevSecurityEngine.decodeJwt(input) }) { Text("Decode JWT") } }
-            item { OutlinedButton(onClick = { output = TextDevSecurityEngine.testRegex(second, input) }) { Text("Test Regex") } }
-            item { OutlinedButton(onClick = { output = TextDevSecurityEngine.formatSql(input) }) { Text("Format SQL") } }
-            item { OutlinedButton(onClick = { output = TextDevSecurityEngine.convertHexColor(input) }) { Text("Color HEX") } }
-            item { OutlinedButton(onClick = { output = TextDevSecurityEngine.convertTimestamp(input) }) { Text("Timestamp") } }
-            item { OutlinedButton(onClick = { output = TextDevSecurityEngine.buildUtmUrl(input, second, third, fourth) }) { Text("Build UTM") } }
+            items(orderedActions, key = { it.first }) { (label, action) ->
+                if (label == primaryLabel) {
+                    Button(onClick = { output = action() }) { Text(label) }
+                } else {
+                    OutlinedButton(onClick = { output = action() }) { Text(label) }
+                }
+            }
         }
         if (output.isNotEmpty()) {
             Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
@@ -607,7 +668,7 @@ fun AiToolRunnerWorkspace(
     onToast: (String) -> Unit
 ) {
     val context = LocalContext.current
-    var prompt by remember { mutableStateOf("") }
+    var prompt by remember(tool.id) { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedTextField(
             value = prompt,

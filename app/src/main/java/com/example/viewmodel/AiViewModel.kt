@@ -145,10 +145,10 @@ class AiViewModel : ViewModel() {
         val botId = "m_${System.currentTimeMillis() + 1}"
         _chatError.value = null; _isChatBusy.value = true
         _chatMessages.value = _chatMessages.value + ChatMessage(userId, true, prompt) + ChatMessage(botId, false, "", true)
-        val primary = createTextModel("gemini-4-hydrogen", ThinkingLevel.LOW, persona.systemInstruction)
-        val fallback = createTextModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, persona.systemInstruction)
         viewModelScope.launch {
             try {
+                val primary = createTextModel("gemini-4-hydrogen", ThinkingLevel.LOW, persona.systemInstruction)
+                val fallback = createTextModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, persona.systemInstruction)
                 val reply = runWithFallback(primary, fallback) { model ->
                     val acc = StringBuilder()
                     model.startChat(history = conversationHistory.toList()).sendMessageStream(prompt).collect { chunk ->
@@ -185,11 +185,11 @@ class AiViewModel : ViewModel() {
     fun runToolPrompt(toolName: String, instruction: String, userInput: String) {
         if (userInput.isBlank()) { _toolAiState.value = AiTextUiState.Error("Please enter text or a prompt first."); return }
         val sys = "You are ToolVerse's $toolName. Respond cleanly, accurately, and directly without filler."
-        val primary = createTextModel("gemini-4-hydrogen", ThinkingLevel.LOW, sys)
-        val fallback = createTextModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, sys)
         viewModelScope.launch {
             _toolAiState.value = AiTextUiState.Loading
             try {
+                val primary = createTextModel("gemini-4-hydrogen", ThinkingLevel.LOW, sys)
+                val fallback = createTextModel("gemini-3.5-flash-lite", ThinkingLevel.MINIMAL, sys)
                 val full = runWithFallback(primary, fallback) { model ->
                     val acc = StringBuilder()
                     model.generateContentStream("$instruction\n\nInput:\n$userInput").collect { chunk ->

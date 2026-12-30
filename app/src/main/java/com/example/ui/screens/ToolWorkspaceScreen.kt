@@ -83,6 +83,7 @@ import com.example.ui.workspaces.PdfESignWorkspace
 import com.example.ui.workspaces.PdfMergerWorkspace
 import com.example.ui.workspaces.PdfPasswordProtectWorkspace
 import com.example.ui.workspaces.PdfRedactorWorkspace
+import com.example.ui.workspaces.PdfToJpgWorkspace
 import com.example.ui.workspaces.PdfTransformWorkspace
 import com.example.ui.workspaces.PdfUnlockWorkspace
 import com.example.ui.workspaces.QrGeneratorWorkspace
@@ -251,6 +252,7 @@ fun ToolWorkspaceScreen(
                     ToolWorkspaceType.PDF_METADATA_CLEANER,
                     ToolWorkspaceType.PDF_PAGE_NUMBERER -> PdfTransformWorkspace(tool.workspaceType, onToast)
                     ToolWorkspaceType.IMAGE_TO_PDF -> ImageToPdfWorkspace(onToast)
+                    ToolWorkspaceType.PDF_TO_JPG -> PdfToJpgWorkspace(onToast)
                     ToolWorkspaceType.IMAGE_RESIZER -> ImageResizerWorkspace(onToast)
                     ToolWorkspaceType.IMAGE_FILTER_STUDIO -> ImageFilterStudioWorkspace(onToast)
                     ToolWorkspaceType.EXIF_VIEWER -> ExifViewerWorkspace(onToast)

@@ -505,15 +505,15 @@ $slideOverrides
         } else {
             "Perform accurate OCR and transcribe all readable text from these PDF pages preserving paragraphs, headings, and bullet structure. Do not add commentary."
         }
-        val model = Firebase.ai.generativeModel(
-            modelName = "gemini-4-hydrogen",
-            generationConfig = generationConfig { thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.LOW } }
-        )
-        val inputContent = content("user") {
-            pageBitmaps.forEach { image(it) }
-            text(instruction)
-        }
         try {
+            val model = Firebase.ai.generativeModel(
+                modelName = "gemini-4-hydrogen",
+                generationConfig = generationConfig { thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.LOW } }
+            )
+            val inputContent = content("user") {
+                pageBitmaps.forEach { image(it) }
+                text(instruction)
+            }
             val response = model.generateContent(inputContent)
             val txt = response.text.orEmpty().trim()
             if (txt.isEmpty()) throw IllegalStateException("No readable text returned.")

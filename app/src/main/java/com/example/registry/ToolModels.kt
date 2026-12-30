@@ -25,6 +25,7 @@ enum class ToolWorkspaceType {
     PDF_MERGER,
     PDF_SPLITTER,
     IMAGE_TO_PDF,
+    PDF_TO_JPG,
     PDF_ROTATOR,
     PDF_WATERMARK,
     PDF_METADATA_CLEANER,

@@ -52,7 +52,11 @@ class ToolVerseReminderReceiver : BroadcastReceiver() {
             .setAutoCancel(true)
             .setContentIntent(contentPi)
             .build()
-        nm.notify(id, notification)
+        try {
+            nm.notify(id, notification)
+        } catch (_: SecurityException) {
+            // Permission revoked after scheduling; avoid crashing the broadcast receiver.
+        }
     }
 
     companion object {

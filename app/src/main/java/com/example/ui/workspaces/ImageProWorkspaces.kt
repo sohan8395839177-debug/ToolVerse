@@ -105,8 +105,10 @@ fun BackgroundRemoverWorkspace(onToast: (String) -> Unit) {
                 val bmp = sourceBmp ?: return@GradientPrimaryButton
                 isBusy = true
                 scope.launch {
-                    val res = withContext(Dispatchers.IO) { ImageProEngine.removeBackground(bmp, tolerance, globalMode) }
-                    isBusy = false; result = res; onToast("Transparent PNG ready")
+                    val res = withContext(Dispatchers.IO) { runCatching { ImageProEngine.removeBackground(bmp, tolerance, globalMode) } }
+                    isBusy = false
+                    res.onSuccess { result = it; onToast("Transparent PNG ready") }
+                        .onFailure { onToast(it.message ?: "Background removal failed.") }
                 }
             },
             modifier = Modifier.fillMaxWidth().testTag("bgrm_run_btn")
@@ -171,8 +173,10 @@ fun ImageUpscalerWorkspace(onToast: (String) -> Unit) {
                 val bmp = sourceBmp ?: return@GradientPrimaryButton
                 isBusy = true
                 scope.launch {
-                    val res = withContext(Dispatchers.IO) { ImageProEngine.upscaleImage(bmp, factor, sharpen) }
-                    isBusy = false; result = res; onToast("Upscaled to ${res.width}×${res.height}")
+                    val res = withContext(Dispatchers.IO) { runCatching { ImageProEngine.upscaleImage(bmp, factor, sharpen) } }
+                    isBusy = false
+                    res.onSuccess { result = it; onToast("Upscaled to ${it.width}×${it.height}") }
+                        .onFailure { onToast(it.message ?: "Image upscaling failed.") }
                 }
             },
             modifier = Modifier.fillMaxWidth().testTag("upscale_run_btn")

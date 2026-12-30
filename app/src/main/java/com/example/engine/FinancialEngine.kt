@@ -196,10 +196,16 @@ object FinancialEngine {
     }
 
     fun creditCardPayoff(balance: Double, aprPercent: Double, monthlyPayment: Double): GenericCalcResult {
-        val r = (aprPercent / 100.0) / 12.0
+        if (balance <= 0.0) {
+            return GenericCalcResult("Balance Paid", "0 months", listOf("Total Interest" to formatUsd(0.0), "Total Repaid" to formatUsd(0.0)), "Enter a positive balance.")
+        }
+        if (monthlyPayment <= 0.0) {
+            return GenericCalcResult("Payment Required", "Enter > \$0", listOf("Balance" to formatUsd(balance)), "Monthly payment must be greater than zero.")
+        }
+        val r = (aprPercent.coerceAtLeast(0.0) / 100.0) / 12.0
         val minInterest = balance * r
         if (monthlyPayment <= minInterest && r > 0.0) {
-            return GenericCalcResult("Payment Too Low", "Increase payment", listOf("Monthly Interest" to formatUsd(minInterest)), "Payment must exceed interest.")
+            return GenericCalcResult("Payment Too Low", "Increase payment", listOf("Monthly Interest" to formatUsd(minInterest)), "Payment must exceed monthly interest.")
         }
         val months = if (r == 0.0) ceil(balance / monthlyPayment).toInt() else ceil(-ln(1.0 - (r * balance / monthlyPayment)) / ln(1.0 + r)).toInt()
         val totalPaid = monthlyPayment * months

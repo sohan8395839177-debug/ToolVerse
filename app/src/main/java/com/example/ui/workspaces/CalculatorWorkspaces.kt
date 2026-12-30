@@ -511,13 +511,13 @@ fun GenericCalculatorWorkspace(
     onToast: (String) -> Unit
 ) {
     val slug = (tool.name + " " + tool.slug).lowercase()
-    var v1 by remember { mutableStateOf(if ("prime" in slug) "97" else if ("hour" in slug) "42" else if ("tip" in slug) "84.50" else "10000") }
-    var v2 by remember { mutableStateOf(if ("tip" in slug) "18" else if ("hour" in slug) "40" else "7.5") }
-    var v3 by remember { mutableStateOf(if ("tip" in slug) "3" else "10") }
-    var v4 by remember { mutableStateOf("300") }
-    var listRaw by remember { mutableStateOf("12, 18, 22, 24, 30, 34") }
-    var platform by remember { mutableStateOf("Etsy") }
-    var isMale by remember { mutableStateOf(true) }
+    var v1 by remember(tool.id) { mutableStateOf(if ("prime" in slug) "97" else if ("hour" in slug) "42" else if ("tip" in slug) "84.50" else "10000") }
+    var v2 by remember(tool.id) { mutableStateOf(if ("tip" in slug) "18" else if ("hour" in slug) "40" else "7.5") }
+    var v3 by remember(tool.id) { mutableStateOf(if ("tip" in slug) "3" else "10") }
+    var v4 by remember(tool.id) { mutableStateOf("300") }
+    var listRaw by remember(tool.id) { mutableStateOf("12, 18, 22, 24, 30, 34") }
+    var platform by remember(tool.id) { mutableStateOf("Etsy") }
+    var isMale by remember(tool.id) { mutableStateOf(true) }
 
     val result: GenericCalcResult = when {
         "compound" in slug || "savings" in slug || "cd " in slug || "invest" in slug ->

@@ -72,26 +72,43 @@ object VideoAndSubtitleEngine {
             if (audioIdx < 0) throw IllegalArgumentException("Selected video does not contain an audio track.")
             extractor.selectTrack(audioIdx)
             val format = extractor.getTrackFormat(audioIdx)
+            val audioMime = format.getString(MediaFormat.KEY_MIME).orEmpty()
             val maxSize = if (format.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) format.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE) else 512 * 1024
             val buffer = ByteBuffer.allocate(maxSize.coerceAtLeast(65536))
             val info = MediaCodec.BufferInfo()
             val muxer = MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            var muxerStarted = false
+            var sampleCount = 0
             try {
-                val outTrack = muxer.addTrack(format)
+                val outTrack = try {
+                    muxer.addTrack(format)
+                } catch (e: Exception) {
+                    throw IllegalArgumentException(
+                        "Audio codec '$audioMime' cannot be copied directly into .m4a (try a video with AAC audio)."
+                    )
+                }
                 muxer.start()
+                muxerStarted = true
                 while (true) {
                     val sz = extractor.readSampleData(buffer, 0)
                     if (sz < 0) break
-                    info.offset = 0; info.size = sz; info.presentationTimeUs = extractor.sampleTime
+                    info.offset = 0; info.size = sz; info.presentationTimeUs = extractor.sampleTime.coerceAtLeast(0L)
                     info.flags = if ((extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
                     muxer.writeSampleData(outTrack, buffer, info)
+                    sampleCount++
                     extractor.advance()
                 }
-                muxer.stop()
-            } finally { muxer.release() }
+            } finally {
+                if (muxerStarted && sampleCount > 0) runCatching { muxer.stop() }
+                runCatching { muxer.release() }
+            }
+            require(sampleCount > 0 && outFile.exists() && outFile.length() > 0L) {
+                "No audio frames could be extracted from this video."
+            }
             VideoProcessOutput(outFile, "audio/mp4", "Extracted audio track losslessly (.m4a)", origBytes, outFile.length())
         } finally {
-            extractor.release(); tmp.delete()
+            runCatching { extractor.release() }
+            tmp.delete()
         }
     }
 
@@ -102,6 +119,8 @@ object VideoAndSubtitleEngine {
         val extractor = MediaExtractor()
         extractor.setDataSource(tmp.absolutePath)
         val muxer = MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+        var muxerStarted = false
+        var writtenSamples = 0
         try {
             val trackMap = HashMap<Int, Int>()
             var maxBuf = 1024 * 1024
@@ -109,44 +128,52 @@ object VideoAndSubtitleEngine {
                 val f = extractor.getTrackFormat(i)
                 val mime = f.getString(MediaFormat.KEY_MIME).orEmpty()
                 if (mime.startsWith("video/") || mime.startsWith("audio/")) {
+                    val added = runCatching { muxer.addTrack(f) }.getOrNull() ?: continue
                     extractor.selectTrack(i)
-                    trackMap[i] = muxer.addTrack(f)
+                    trackMap[i] = added
                     if (f.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) {
                         maxBuf = maxOf(maxBuf, f.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE))
                     }
                 }
             }
-            if (trackMap.isEmpty()) throw IllegalArgumentException("No supported video/audio tracks found.")
+            if (trackMap.isEmpty()) throw IllegalArgumentException("No MP4-compatible video/audio tracks found.")
             muxer.start()
+            muxerStarted = true
             val startUs: Long = startSec?.let { (it * 1_000_000f).toLong().coerceAtLeast(0L) } ?: 0L
             val endUs: Long = endSec?.let { (it * 1_000_000f).toLong() } ?: Long.MAX_VALUE
-            if (startUs > 0L) extractor.seekTo(startUs, MediaExtractor.SEEK_TO_CLOSEST_SYNC)
+            if (startUs > 0L) extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
 
             val buf = ByteBuffer.allocate(maxBuf)
             val info = MediaCodec.BufferInfo()
+            var basePtsUs: Long? = null
             while (true) {
                 val track = extractor.sampleTrackIndex
                 if (track < 0) break
                 val pts = extractor.sampleTime
-                if (pts > endUs) break
+                if (pts > endUs && writtenSamples > 0) break
                 val sz = extractor.readSampleData(buf, 0)
                 if (sz < 0) break
                 val dstTrack = trackMap[track]
-                if (dstTrack != null && pts >= startUs) {
+                if (dstTrack != null) {
+                    val origin = basePtsUs ?: pts.also { basePtsUs = it }
                     info.offset = 0; info.size = sz
-                    info.presentationTimeUs = (pts - startUs).coerceAtLeast(0L)
+                    info.presentationTimeUs = (pts - origin).coerceAtLeast(0L)
                     info.flags = if ((extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
                     muxer.writeSampleData(dstTrack, buf, info)
+                    writtenSamples++
                 }
                 extractor.advance()
             }
-            muxer.stop()
+            require(writtenSamples > 0) { "No frames were found in the selected range." }
             val label = if (startSec != null && endSec != null) {
                 String.format(Locale.US, "Trimmed %.1fs → %.1fs (lossless MP4)", startSec, endSec)
             } else "Remuxed to universal MP4"
             VideoProcessOutput(outFile, "video/mp4", label, origBytes, outFile.length())
         } finally {
-            extractor.release(); muxer.release(); tmp.delete()
+            if (muxerStarted && writtenSamples > 0) runCatching { muxer.stop() }
+            runCatching { extractor.release() }
+            runCatching { muxer.release() }
+            tmp.delete()
         }
     }
 
@@ -218,41 +245,48 @@ object VideoAndSubtitleEngine {
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
         }
         val encoder = MediaCodec.createEncoderByType(mime)
-        encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        encoder.start()
         val muxer = MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         var trackIdx = -1
         var muxerStarted = false
+        var writtenFrames = 0
         val info = MediaCodec.BufferInfo()
+        val canvasBmp = createBitmap(safeW, safeH)
         try {
+            encoder.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            encoder.start()
             mmr.setDataSource(tmp.absolutePath)
             val totalMs = mmr.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 3000L
             val clipMs = totalMs.coerceAtMost((maxDurationSec * 1000L).toLong())
             val frameCount = ((clipMs * fps) / 1000L).toInt().coerceIn(4, 150)
 
-            val canvasBmp = createBitmap(safeW, safeH)
             val canvas = Canvas(canvasBmp)
             val paint = Paint(Paint.FILTER_BITMAP_FLAG)
             val argb = IntArray(safeW * safeH)
 
             fun drain(eos: Boolean) {
-                while (true) {
+                var idlePolls = 0
+                while (idlePolls < 120) {
                     val outIdx = encoder.dequeueOutputBuffer(info, 10_000)
                     when {
                         outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                            trackIdx = muxer.addTrack(encoder.outputFormat)
-                            muxer.start(); muxerStarted = true
+                            idlePolls = 0
+                            if (!muxerStarted) {
+                                trackIdx = muxer.addTrack(encoder.outputFormat)
+                                muxer.start(); muxerStarted = true
+                            }
                         }
                         outIdx >= 0 -> {
-                            val buf = encoder.getOutputBuffer(outIdx)!!
-                            if ((info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && info.size > 0 && muxerStarted) {
+                            idlePolls = 0
+                            val buf = encoder.getOutputBuffer(outIdx)
+                            if (buf != null && (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && info.size > 0 && muxerStarted) {
                                 buf.position(info.offset); buf.limit(info.offset + info.size)
                                 muxer.writeSampleData(trackIdx, buf, info)
+                                writtenFrames++
                             }
                             encoder.releaseOutputBuffer(outIdx, false)
                             if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) return
                         }
-                        else -> if (!eos) return
+                        else -> if (!eos) return else idlePolls++
                     }
                 }
             }
@@ -271,11 +305,14 @@ object VideoAndSubtitleEngine {
                 canvasBmp.getPixels(argb, 0, safeW, 0, 0, safeW, safeH)
                 val inIdx = encoder.dequeueInputBuffer(20_000)
                 if (inIdx >= 0) {
-                    val inBuf = encoder.getInputBuffer(inIdx)!!
-                    inBuf.clear()
-                    val yuv = encodeYuv420SemiPlanar(argb, safeW, safeH)
-                    inBuf.put(yuv, 0, yuv.size.coerceAtMost(inBuf.capacity()))
-                    encoder.queueInputBuffer(inIdx, 0, yuv.size.coerceAtMost(inBuf.capacity()), ptsUs, 0)
+                    val inBuf = encoder.getInputBuffer(inIdx)
+                    if (inBuf != null) {
+                        inBuf.clear()
+                        val yuv = encodeYuv420SemiPlanar(argb, safeW, safeH)
+                        val bytesToCopy = yuv.size.coerceAtMost(inBuf.capacity())
+                        inBuf.put(yuv, 0, bytesToCopy)
+                        encoder.queueInputBuffer(inIdx, 0, bytesToCopy, ptsUs, 0)
+                    }
                 }
                 drain(false)
             }
@@ -284,12 +321,16 @@ object VideoAndSubtitleEngine {
                 encoder.queueInputBuffer(eosIdx, 0, 0, (frameCount * 1_000_000L) / fps, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
             }
             drain(true)
-            canvasBmp.recycle()
+            require(writtenFrames > 0) { "Hardware video encoder produced no frames for this device/clip." }
             VideoProcessOutput(outFile, "video/mp4", "${safeW}×${safeH} H.264 • ${bitrateBps / 1000} kbps • $frameCount frames", origBytes, outFile.length())
         } finally {
-            encoder.stop(); encoder.release()
-            if (muxerStarted) muxer.stop()
-            muxer.release(); mmr.release(); tmp.delete()
+            canvasBmp.recycle()
+            runCatching { encoder.stop() }
+            runCatching { encoder.release() }
+            if (muxerStarted && writtenFrames > 0) runCatching { muxer.stop() }
+            runCatching { muxer.release() }
+            runCatching { mmr.release() }
+            tmp.delete()
         }
     }
 

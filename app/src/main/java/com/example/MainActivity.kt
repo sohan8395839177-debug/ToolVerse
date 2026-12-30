@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -57,6 +58,7 @@ import com.example.ui.components.ToolVerseLogoMark
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.AiStudioScreen
+import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BillingScreen
 import com.example.ui.screens.ExploreScreen
 import com.example.ui.screens.HomeScreen
@@ -117,6 +119,7 @@ private fun ToolVerseRoot() {
     }
 
     var currentUser by remember { mutableStateOf<FirebaseUser?>(auth?.currentUser) }
+    var guestModeActive by rememberSaveable { mutableStateOf(false) }
     var authBusy by remember { mutableStateOf(false) }
     var authError by remember { mutableStateOf<String?>(null) }
 
@@ -134,87 +137,120 @@ private fun ToolVerseRoot() {
 
     val user = currentUser
     val appContext = context.applicationContext
-    val scopeKey = user?.uid ?: LocalWorkspaceStore.GUEST_UID
 
-    key(scopeKey) {
-        val prefsKey = "disabled_tools_$scopeKey"
-        val mainVm: MainViewModel = if (user != null && auth != null) {
-            val repository = remember(user.uid) { ToolVerseRepository(appContext) }
-            viewModel(
-                key = scopeKey,
-                factory = MainViewModel.provideFactory(
-                    repository = repository,
-                    userId = user.uid,
-                    displayName = user.displayName ?: "ToolVerse User",
-                    email = user.email,
-                    photoUrl = user.photoUrl?.toString(),
-                    initialDisabledToolIds = emptySet(),
-                    onPersistDisabledToolIds = { ids ->
-                        appContext.getSharedPreferences("toolverse_admin_prefs", android.content.Context.MODE_PRIVATE)
-                            .edit { putStringSet(prefsKey, ids.toSet()) }
+    if (user == null && !guestModeActive) {
+        ToolVerseTheme(darkTheme = isSystemInDarkTheme()) {
+            AuthScreen(
+                isSigningIn = authBusy,
+                errorMessage = authError,
+                onSignInClick = {
+                    if (auth == null) {
+                        authError = "Firebase is not configured in this APK build. Add GOOGLE_SERVICES_JSON in GitHub Secrets and rebuild."
+                        return@AuthScreen
                     }
-                )
-            )
-        } else {
-            val localStore = remember(appContext) { LocalWorkspaceStore(appContext) }
-            viewModel(
-                key = scopeKey,
-                factory = MainViewModel.provideGuestFactory(
-                    localStore = localStore,
-                    initialDisabledToolIds = emptySet(),
-                    onPersistDisabledToolIds = { ids ->
-                        appContext.getSharedPreferences("toolverse_admin_prefs", android.content.Context.MODE_PRIVATE)
-                            .edit { putStringSet(prefsKey, ids.toSet()) }
-                    }
-                )
+                    authBusy = true
+                    authError = null
+                    onGoogleSignInClicked(
+                        context = context,
+                        credentialManager = credentialManager.value,
+                        onAuthSuccess = {
+                            authBusy = false
+                            authError = null
+                            currentUser = auth.currentUser
+                        },
+                        onAuthError = { msg ->
+                            authBusy = false
+                            authError = msg
+                        },
+                        scope = scope,
+                        onAuthCancelled = { authBusy = false }
+                    )
+                }
             )
         }
-
-        LaunchedEffect(scopeKey) {
-            val saved = withContext(Dispatchers.IO) {
-                appContext.getSharedPreferences("toolverse_admin_prefs", android.content.Context.MODE_PRIVATE)
-                    .getStringSet(prefsKey, emptySet())
-                    ?.toSet()
-                    .orEmpty()
-            }
-            mainVm.hydrateDisabledToolIds(saved)
-        }
-
-        val aiVm: AiViewModel = viewModel(key = scopeKey)
-        ToolVerseAppShell(
-            mainVm = mainVm,
-            aiVm = aiVm,
-            isSigningIn = authBusy,
-            authError = authError,
-            onSignInClick = {
-                if (auth == null) {
-                    authError = "Firebase is not configured in this APK build. Add GOOGLE_SERVICES_JSON in GitHub Secrets and rebuild to enable optional Google Sync."
-                    return@ToolVerseAppShell
-                }
-                authBusy = true
-                authError = null
-                onGoogleSignInClicked(
-                    context = context,
-                    credentialManager = credentialManager.value,
-                    onAuthSuccess = {
-                        authBusy = false
-                        authError = null
-                        currentUser = auth.currentUser
-                    },
-                    onAuthError = { msg ->
-                        authBusy = false
-                        authError = msg
-                    },
-                    scope = scope,
-                    onAuthCancelled = { authBusy = false }
+    } else {
+        val scopeKey = user?.uid ?: LocalWorkspaceStore.GUEST_UID
+        key(scopeKey) {
+            val prefsKey = "disabled_tools_$scopeKey"
+            val mainVm: MainViewModel = if (user != null && auth != null) {
+                val repository = remember(user.uid) { ToolVerseRepository(appContext) }
+                viewModel(
+                    key = scopeKey,
+                    factory = MainViewModel.provideFactory(
+                        repository = repository,
+                        userId = user.uid,
+                        displayName = user.displayName ?: "ToolVerse User",
+                        email = user.email,
+                        photoUrl = user.photoUrl?.toString(),
+                        initialDisabledToolIds = emptySet(),
+                        onPersistDisabledToolIds = { ids ->
+                            appContext.getSharedPreferences("toolverse_admin_prefs", android.content.Context.MODE_PRIVATE)
+                                .edit { putStringSet(prefsKey, ids.toSet()) }
+                        }
+                    )
                 )
-            },
-            onSignOut = {
-                signOutFromToolVerse(credentialManager.value, scope) {
-                    currentUser = null
-                }
+            } else {
+                val localStore = remember(appContext) { LocalWorkspaceStore(appContext) }
+                viewModel(
+                    key = scopeKey,
+                    factory = MainViewModel.provideGuestFactory(
+                        localStore = localStore,
+                        initialDisabledToolIds = emptySet(),
+                        onPersistDisabledToolIds = { ids ->
+                            appContext.getSharedPreferences("toolverse_admin_prefs", android.content.Context.MODE_PRIVATE)
+                                .edit { putStringSet(prefsKey, ids.toSet()) }
+                        }
+                    )
+                )
             }
-        )
+
+            LaunchedEffect(scopeKey) {
+                val saved = withContext(Dispatchers.IO) {
+                    appContext.getSharedPreferences("toolverse_admin_prefs", android.content.Context.MODE_PRIVATE)
+                        .getStringSet(prefsKey, emptySet())
+                        ?.toSet()
+                        .orEmpty()
+                }
+                mainVm.hydrateDisabledToolIds(saved)
+            }
+
+            val aiVm: AiViewModel = viewModel(key = scopeKey)
+            ToolVerseAppShell(
+                mainVm = mainVm,
+                aiVm = aiVm,
+                isSigningIn = authBusy,
+                authError = authError,
+                onSignInClick = {
+                    if (auth == null) {
+                        authError = "Firebase is not configured in this APK build. Add GOOGLE_SERVICES_JSON in GitHub Secrets and rebuild to enable optional Google Sync."
+                        return@ToolVerseAppShell
+                    }
+                    authBusy = true
+                    authError = null
+                    onGoogleSignInClicked(
+                        context = context,
+                        credentialManager = credentialManager.value,
+                        onAuthSuccess = {
+                            authBusy = false
+                            authError = null
+                            currentUser = auth.currentUser
+                        },
+                        onAuthError = { msg ->
+                            authBusy = false
+                            authError = msg
+                        },
+                        scope = scope,
+                        onAuthCancelled = { authBusy = false }
+                    )
+                },
+                onSignOut = {
+                    signOutFromToolVerse(credentialManager.value, scope) {
+                        currentUser = null
+                        guestModeActive = false
+                    }
+                }
+            )
+        }
     }
 }
 

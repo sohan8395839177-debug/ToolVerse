@@ -115,23 +115,31 @@ object ExtendedNetworkEngine {
             "Enter a valid http:// or https:// URL."
         }
         val upperMethod = method.uppercase(Locale.US)
+        val usePatchOverride = upperMethod == "PATCH"
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
-            requestMethod = upperMethod
+            requestMethod = if (usePatchOverride) "POST" else upperMethod
             connectTimeout = 10_000
             readTimeout = 12_000
             instanceFollowRedirects = true
             setRequestProperty("User-Agent", "ToolVerse-Android/1.0")
+            if (usePatchOverride) {
+                setRequestProperty("X-HTTP-Method-Override", "PATCH")
+            }
+            var hasContentType = false
             headersText.lines().forEach { line ->
                 val idx = line.indexOf(':')
                 if (idx > 0) {
                     val k = line.substring(0, idx).trim()
                     val v = line.substring(idx + 1).trim()
-                    if (k.isNotEmpty()) setRequestProperty(k, v)
+                    if (k.isNotEmpty()) {
+                        if (k.equals("Content-Type", ignoreCase = true)) hasContentType = true
+                        setRequestProperty(k, v)
+                    }
                 }
             }
             if (upperMethod in listOf("POST", "PUT", "PATCH") && bodyText.isNotBlank()) {
                 doOutput = true
-                if (getRequestProperty("Content-Type") == null) {
+                if (!hasContentType) {
                     setRequestProperty("Content-Type", "application/json; charset=UTF-8")
                 }
             }
@@ -314,16 +322,22 @@ object ExtendedNetworkEngine {
         }
         val unique = urls.distinct()
         val checked = unique.take(maxChecks).map { target ->
-            val code = try {
+            fun probe(reqMethod: String): Int = try {
                 val c = (URL(target).openConnection() as HttpURLConnection).apply {
-                    requestMethod = "HEAD"
+                    requestMethod = reqMethod
                     connectTimeout = 5000
                     readTimeout = 5000
                     instanceFollowRedirects = false
+                    setRequestProperty("User-Agent", "ToolVerse-SitemapAuditor/1.0")
                 }
                 try { c.responseCode } finally { c.disconnect() }
             } catch (_: Exception) {
                 -1
+            }
+            var code = probe("HEAD")
+            if (code == -1 || code == 400 || code == 403 || code == 405) {
+                val getCode = probe("GET")
+                if (getCode != -1) code = getCode
             }
             val label = when {
                 code in 200..299 -> "OK"

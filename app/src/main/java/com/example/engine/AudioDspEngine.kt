@@ -1,6 +1,7 @@
 package com.example.engine
 
 import android.content.Context
+import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaCodecInfo
 import android.media.MediaExtractor
@@ -96,51 +97,86 @@ object AudioDspEngine {
             if (trackIndex < 0 || format == null) throw IllegalArgumentException("No audio track found in selected file.")
             extractor.selectTrack(trackIndex)
             val mime = format.getString(MediaFormat.KEY_MIME)!!
-            val sampleRate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) format.getInteger(MediaFormat.KEY_SAMPLE_RATE) else 44100
-            val channels = if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) format.getInteger(MediaFormat.KEY_CHANNEL_COUNT) else 1
-            val maxBytes = maxSeconds * sampleRate * channels * 2
+            var sampleRate = if (format.containsKey(MediaFormat.KEY_SAMPLE_RATE)) format.getInteger(MediaFormat.KEY_SAMPLE_RATE) else 44100
+            var channels = if (format.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) format.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1) else 1
+            var pcmEncoding = if (format.containsKey(MediaFormat.KEY_PCM_ENCODING)) format.getInteger(MediaFormat.KEY_PCM_ENCODING) else AudioFormat.ENCODING_PCM_16BIT
+            var maxBytes = maxSeconds * sampleRate * channels * 2
 
             val codec = MediaCodec.createDecoderByType(mime)
-            codec.configure(format, null, null, 0)
-            codec.start()
             val pcmOut = ByteArrayOutputStream()
             val info = MediaCodec.BufferInfo()
             var inputDone = false
             var outputDone = false
+            var idlePolls = 0
             try {
-                while (!outputDone && pcmOut.size() < maxBytes) {
+                codec.configure(format, null, null, 0)
+                codec.start()
+                while (!outputDone && pcmOut.size() < maxBytes && idlePolls < 300) {
                     if (!inputDone) {
                         val inIdx = codec.dequeueInputBuffer(10_000)
                         if (inIdx >= 0) {
-                            val buf = codec.getInputBuffer(inIdx)!!
-                            val sz = extractor.readSampleData(buf, 0)
-                            if (sz < 0) {
-                                codec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                                inputDone = true
-                            } else {
-                                codec.queueInputBuffer(inIdx, 0, sz, extractor.sampleTime, 0)
-                                extractor.advance()
+                            val buf = codec.getInputBuffer(inIdx)
+                            if (buf != null) {
+                                val sz = extractor.readSampleData(buf, 0)
+                                if (sz < 0) {
+                                    codec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                    inputDone = true
+                                } else {
+                                    codec.queueInputBuffer(inIdx, 0, sz, extractor.sampleTime, 0)
+                                    extractor.advance()
+                                }
                             }
                         }
                     }
                     val outIdx = codec.dequeueOutputBuffer(info, 10_000)
-                    if (outIdx >= 0) {
-                        val buf = codec.getOutputBuffer(outIdx)!!
-                        if (info.size > 0) {
-                            val chunk = ByteArray(info.size)
-                            buf.position(info.offset)
-                            buf.get(chunk, 0, info.size)
-                            pcmOut.write(chunk)
+                    when {
+                        outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
+                            idlePolls = 0
+                            val outFmt = codec.outputFormat
+                            if (outFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
+                                sampleRate = outFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE).coerceAtLeast(8000)
+                            }
+                            if (outFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
+                                channels = outFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceAtLeast(1)
+                            }
+                            if (outFmt.containsKey(MediaFormat.KEY_PCM_ENCODING)) {
+                                pcmEncoding = outFmt.getInteger(MediaFormat.KEY_PCM_ENCODING)
+                            }
+                            maxBytes = maxSeconds * sampleRate * channels * 2
                         }
-                        codec.releaseOutputBuffer(outIdx, false)
-                        if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outputDone = true
+                        outIdx >= 0 -> {
+                            idlePolls = 0
+                            val buf = codec.getOutputBuffer(outIdx)
+                            if (buf != null && info.size > 0) {
+                                val chunk = ByteArray(info.size)
+                                buf.position(info.offset)
+                                buf.get(chunk, 0, info.size)
+                                if (pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT) {
+                                    val fb = ByteBuffer.wrap(chunk).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer()
+                                    val converted = ByteBuffer.allocate(fb.remaining() * 2).order(ByteOrder.LITTLE_ENDIAN)
+                                    while (fb.hasRemaining()) {
+                                        val s = (fb.get().coerceIn(-1f, 1f) * 32767f).toInt().toShort()
+                                        converted.putShort(s)
+                                    }
+                                    pcmOut.write(converted.array())
+                                } else {
+                                    pcmOut.write(chunk)
+                                }
+                            }
+                            codec.releaseOutputBuffer(outIdx, false)
+                            if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outputDone = true
+                        }
+                        else -> idlePolls++
                     }
                 }
             } finally {
-                codec.stop(); codec.release(); extractor.release()
+                runCatching { codec.stop() }
+                runCatching { codec.release() }
+                runCatching { extractor.release() }
             }
             val bytes = pcmOut.toByteArray()
             val sampleCount = bytes.size / 2
+            require(sampleCount > 0) { "Could not decode audio samples from this file." }
             val samples = ShortArray(sampleCount)
             ByteBuffer.wrap(bytes, 0, sampleCount * 2).order(ByteOrder.LITTLE_ENDIAN).asShortBuffer().get(samples)
             DecodedPcmAudio(samples, sampleRate, channels) to origSize
@@ -173,7 +209,19 @@ object AudioDspEngine {
         }
     }
 
-    fun encodePcmToAacM4a(context: Context, pcm: DecodedPcmAudio, bitrateBps: Int, originalBytes: Long): Result<AudioProcessOutput> = runCatching {
+    fun encodePcmToAacM4a(context: Context, rawPcm: DecodedPcmAudio, bitrateBps: Int, originalBytes: Long): Result<AudioProcessOutput> = runCatching {
+        require(rawPcm.samples.isNotEmpty()) { "Selected audio file contains no playable samples." }
+        val pcm = if (rawPcm.channels > 2) {
+            val frames = rawPcm.samples.size / rawPcm.channels
+            val stereo = ShortArray(frames * 2)
+            for (f in 0 until frames) {
+                stereo[f * 2] = rawPcm.samples[f * rawPcm.channels]
+                stereo[f * 2 + 1] = rawPcm.samples[f * rawPcm.channels + 1]
+            }
+            DecodedPcmAudio(stereo, rawPcm.sampleRate, 2)
+        } else {
+            DecodedPcmAudio(rawPcm.samples, rawPcm.sampleRate.coerceIn(8000, 48000), rawPcm.channels.coerceIn(1, 2))
+        }
         val outFile = File(context.cacheDir, "ToolVerse_Audio_${System.currentTimeMillis()}.m4a")
         val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, pcm.sampleRate, pcm.channels).apply {
             setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
@@ -181,11 +229,10 @@ object AudioDspEngine {
             setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 16384)
         }
         val codec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
-        codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-        codec.start()
         val muxer = MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
         var muxerTrack = -1
         var muxerStarted = false
+        var samplesWritten = 0
         val info = MediaCodec.BufferInfo()
 
         val pcmBytes = ByteArray(pcm.samples.size * 2)
@@ -194,50 +241,65 @@ object AudioDspEngine {
         var totalSamplesQueued = 0L
         var inputDone = false
         var outputDone = false
+        var idlePolls = 0
         try {
-            while (!outputDone) {
+            codec.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            codec.start()
+            while (!outputDone && idlePolls < 300) {
                 if (!inputDone) {
                     val inIdx = codec.dequeueInputBuffer(10_000)
                     if (inIdx >= 0) {
-                        val buf = codec.getInputBuffer(inIdx)!!
-                        buf.clear()
-                        val remaining = pcmBytes.size - offset
-                        if (remaining <= 0) {
-                            codec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
-                            inputDone = true
-                        } else {
-                            val toCopy = remaining.coerceAtMost(buf.capacity())
-                            buf.put(pcmBytes, offset, toCopy)
-                            val ptsUs = (totalSamplesQueued * 1_000_000L) / (pcm.sampleRate * pcm.channels).coerceAtLeast(1)
-                            codec.queueInputBuffer(inIdx, 0, toCopy, ptsUs, 0)
-                            offset += toCopy
-                            totalSamplesQueued += toCopy / 2
+                        val buf = codec.getInputBuffer(inIdx)
+                        if (buf != null) {
+                            buf.clear()
+                            val remaining = pcmBytes.size - offset
+                            if (remaining <= 0) {
+                                codec.queueInputBuffer(inIdx, 0, 0, 0, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
+                                inputDone = true
+                            } else {
+                                val toCopy = remaining.coerceAtMost(buf.capacity())
+                                buf.put(pcmBytes, offset, toCopy)
+                                val ptsUs = (totalSamplesQueued * 1_000_000L) / (pcm.sampleRate * pcm.channels).coerceAtLeast(1)
+                                codec.queueInputBuffer(inIdx, 0, toCopy, ptsUs, 0)
+                                offset += toCopy
+                                totalSamplesQueued += toCopy / 2
+                            }
                         }
                     }
                 }
                 val outIdx = codec.dequeueOutputBuffer(info, 10_000)
                 when {
                     outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                        muxerTrack = muxer.addTrack(codec.outputFormat)
-                        muxer.start()
-                        muxerStarted = true
+                        idlePolls = 0
+                        if (!muxerStarted) {
+                            muxerTrack = muxer.addTrack(codec.outputFormat)
+                            muxer.start()
+                            muxerStarted = true
+                        }
                     }
                     outIdx >= 0 -> {
-                        val encoded = codec.getOutputBuffer(outIdx)!!
-                        if ((info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && info.size > 0 && muxerStarted) {
+                        idlePolls = 0
+                        val encoded = codec.getOutputBuffer(outIdx)
+                        if (encoded != null && (info.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0 && info.size > 0 && muxerStarted) {
                             encoded.position(info.offset)
                             encoded.limit(info.offset + info.size)
                             muxer.writeSampleData(muxerTrack, encoded, info)
+                            samplesWritten++
                         }
                         codec.releaseOutputBuffer(outIdx, false)
                         if ((info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) outputDone = true
                     }
+                    else -> idlePolls++
                 }
             }
         } finally {
-            codec.stop(); codec.release()
-            if (muxerStarted) muxer.stop()
-            muxer.release()
+            runCatching { codec.stop() }
+            runCatching { codec.release() }
+            if (muxerStarted && samplesWritten > 0) runCatching { muxer.stop() }
+            runCatching { muxer.release() }
+        }
+        require(samplesWritten > 0 && outFile.exists() && outFile.length() > 0L) {
+            "AAC encoder produced no output for this audio file."
         }
         AudioProcessOutput(
             file = outFile,
@@ -302,12 +364,13 @@ object AudioDspEngine {
     fun trimAudio(context: Context, pcm: DecodedPcmAudio, startSec: Float, endSec: Float, origBytes: Long): AudioProcessOutput {
         val frameSize = pcm.channels.coerceAtLeast(1)
         val totalFrames = pcm.samples.size / frameSize
-        val startFrame = (startSec * pcm.sampleRate).toInt().coerceIn(0, totalFrames - 1)
-        val endFrame = (endSec * pcm.sampleRate).toInt().coerceIn(startFrame + 1, totalFrames)
+        require(totalFrames > 0) { "Selected audio file contains no frames to trim." }
+        val startFrame = (startSec * pcm.sampleRate).toInt().coerceIn(0, (totalFrames - 1).coerceAtLeast(0))
+        val endFrame = (endSec * pcm.sampleRate).toInt().coerceIn((startFrame + 1).coerceAtMost(totalFrames), totalFrames)
         val slice = pcm.samples.copyOfRange(startFrame * frameSize, endFrame * frameSize)
         val file = File(context.cacheDir, "ToolVerse_Trimmed_${System.currentTimeMillis()}.wav")
         writeWavFile(file, DecodedPcmAudio(slice, pcm.sampleRate, pcm.channels))
-        val dur = (endFrame - startFrame).toDouble() / pcm.sampleRate
+        val dur = (endFrame - startFrame).toDouble() / pcm.sampleRate.coerceAtLeast(1)
         return AudioProcessOutput(file, "audio/wav", String.format(Locale.US, "Trimmed %.1fs → %.1fs (%.1fs clip)", startSec, endSec, dur), origBytes, file.length())
     }
 
@@ -316,6 +379,7 @@ object AudioDspEngine {
         val spd = speed.coerceIn(0.5f, 2.0f).toDouble()
         val ch = pcm.channels.coerceAtLeast(1)
         val inFrames = pcm.samples.size / ch
+        require(inFrames > 0) { "Selected audio file contains no frames to speed-adjust." }
         val outFrames = (inFrames / spd).toInt().coerceAtLeast(1)
         val out = ShortArray(outFrames * ch)
         for (f in 0 until outFrames) {

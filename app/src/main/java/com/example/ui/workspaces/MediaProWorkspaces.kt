@@ -105,10 +105,11 @@ fun VideoStudioWorkspace(mode: ToolWorkspaceType, onToast: (String) -> Unit) {
         }
 
         if (videoUri != null && (mode == ToolWorkspaceType.VIDEO_TRIMMER || mode == ToolWorkspaceType.VIDEO_TO_GIF)) {
+            val maxDur = durationSec.coerceAtLeast(1f)
             Text("Start: ${String.format(Locale.US, "%.1f", startSec)}s", style = MaterialTheme.typography.labelLarge)
-            Slider(value = startSec, onValueChange = { startSec = it.coerceAtMost(endSec - 0.5f) }, valueRange = 0f..durationSec.coerceAtLeast(1f))
+            Slider(value = startSec.coerceIn(0f, maxDur), onValueChange = { startSec = it.coerceIn(0f, (endSec - 0.5f).coerceAtLeast(0f)) }, valueRange = 0f..maxDur)
             Text("End: ${String.format(Locale.US, "%.1f", endSec)}s", style = MaterialTheme.typography.labelLarge)
-            Slider(value = endSec, onValueChange = { endSec = it.coerceAtLeast(startSec + 0.5f) }, valueRange = 0f..durationSec.coerceAtLeast(1f))
+            Slider(value = endSec.coerceIn(0f, maxDur), onValueChange = { endSec = it.coerceIn((startSec + 0.5f).coerceAtMost(maxDur), maxDur) }, valueRange = 0f..maxDur)
         }
         if (mode == ToolWorkspaceType.VIDEO_TO_GIF) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -246,9 +247,10 @@ fun AudioStudioWorkspace(mode: ToolWorkspaceType, onToast: (String) -> Unit) {
                 Slider(value = speed, onValueChange = { speed = it }, valueRange = 0.5f..2.0f)
             }
             ToolWorkspaceType.AUDIO_TRIMMER -> {
+                val maxDur = durationSec.coerceAtLeast(1f)
                 Text("Start: ${String.format(Locale.US, "%.1f", startSec)}s  →  End: ${String.format(Locale.US, "%.1f", endSec)}s", style = MaterialTheme.typography.labelLarge)
-                Slider(value = startSec, onValueChange = { startSec = it.coerceAtMost(endSec - 0.5f) }, valueRange = 0f..durationSec.coerceAtLeast(1f))
-                Slider(value = endSec, onValueChange = { endSec = it.coerceAtLeast(startSec + 0.5f) }, valueRange = 0f..durationSec.coerceAtLeast(1f))
+                Slider(value = startSec.coerceIn(0f, maxDur), onValueChange = { startSec = it.coerceIn(0f, (endSec - 0.5f).coerceAtLeast(0f)) }, valueRange = 0f..maxDur)
+                Slider(value = endSec.coerceIn(0f, maxDur), onValueChange = { endSec = it.coerceIn((startSec + 0.5f).coerceAtMost(maxDur), maxDur) }, valueRange = 0f..maxDur)
             }
             else -> {
                 Text("Silence Threshold: ${silenceDb.toInt()} dB", style = MaterialTheme.typography.labelLarge)

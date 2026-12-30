@@ -56,6 +56,7 @@ import com.example.engine.FaviconBundleResult
 import com.example.engine.MediaProcessingEngine
 import com.example.engine.PdfAndImageStudioEngine
 import com.example.engine.PdfOutputResult
+import com.example.engine.PdfToJpgResult
 import com.example.registry.ToolWorkspaceType
 import com.example.ui.components.GradientPrimaryButton
 import com.example.ui.components.copyToClipboard
@@ -282,6 +283,107 @@ fun ImageToPdfWorkspace(onToast: (String) -> Unit) {
 }
 
 @Composable
+fun PdfToJpgWorkspace(onToast: (String) -> Unit) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var quality by remember { mutableFloatStateOf(88f) }
+    var isWorking by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<PdfToJpgResult?>(null) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            isWorking = true
+            result = null
+            scope.launch {
+                val res = withContext(Dispatchers.IO) {
+                    PdfAndImageStudioEngine.renderPdfToJpgs(context, uri, quality.toInt())
+                }
+                isWorking = false
+                res.onSuccess {
+                    result = it
+                    onToast("Rendered ${it.files.size} page(s) to JPG")
+                }.onFailure {
+                    onToast(it.message ?: "Could not convert PDF pages to JPG.")
+                }
+            }
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("JPG Quality: ${quality.toInt()}%", style = MaterialTheme.typography.labelLarge)
+                Slider(value = quality, onValueChange = { quality = it }, valueRange = 50f..100f)
+                Text(
+                    "Renders up to 30 pages as crisp JPG files ready for Gallery export.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+        GradientPrimaryButton(
+            text = if (isWorking) "Rendering JPG Pages..." else "Select PDF & Convert to JPG",
+            leadingIcon = Icons.Outlined.Image,
+            enabled = !isWorking,
+            isLoading = isWorking,
+            onClick = { picker.launch(arrayOf("application/pdf")) },
+            modifier = Modifier.fillMaxWidth().testTag("pdf_to_jpg_btn")
+        )
+        result?.let { r ->
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                shadowElevation = 2.dp
+            ) {
+                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    val pageNote = if (r.totalPages > r.files.size) " (${r.files.size} of ${r.totalPages})" else ""
+                    Text(
+                        "Ready: ${r.files.size} JPG image(s)$pageNote • ${MediaProcessingEngine.formatBytes(r.totalBytes)}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold
+                    )
+                    r.previewBitmap?.let { bmp ->
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = "First rendered JPG page",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxWidth().height(190.dp).clip(RoundedCornerShape(12.dp))
+                        )
+                    }
+                    GradientPrimaryButton(
+                        text = "Save All ${r.files.size} JPG(s) to Gallery",
+                        leadingIcon = Icons.Outlined.Download,
+                        onClick = {
+                            scope.launch {
+                                var saved = 0
+                                var lastErr: String? = null
+                                withContext(Dispatchers.IO) {
+                                    r.files.forEach { file ->
+                                        val res = MediaProcessingEngine.saveImageToGallery(
+                                            context, file.readBytes(), file.name, "image/jpeg"
+                                        )
+                                        res.onSuccess { saved++ }.onFailure { lastErr = it.message }
+                                    }
+                                }
+                                if (saved > 0) onToast("Saved $saved of ${r.files.size} JPG(s) to Pictures/ToolVerse")
+                                else onToast(lastErr ?: "Failed to save images to Gallery.")
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("save_pdf_jpgs_btn")
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun ExifViewerWorkspace(onToast: (String) -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -355,12 +457,18 @@ fun FaviconBuilderWorkspace(onToast: (String) -> Unit) {
             isWorking = true
             scope.launch {
                 val res = withContext(Dispatchers.IO) {
-                    val bmp = MediaProcessingEngine.decodeBitmap(context, uri, 1024).getOrThrow().first
-                    PdfAndImageStudioEngine.buildFaviconZip(context, bmp).getOrThrow()
+                    runCatching {
+                        val bmp = MediaProcessingEngine.decodeBitmap(context, uri, 1024).getOrThrow().first
+                        PdfAndImageStudioEngine.buildFaviconZip(context, bmp).getOrThrow()
+                    }
                 }
                 isWorking = false
-                bundle = res
-                onToast("Built ZIP with ${res.iconCount} favicon PNG sizes")
+                res.onSuccess {
+                    bundle = it
+                    onToast("Built ZIP with ${it.iconCount} favicon PNG sizes")
+                }.onFailure {
+                    onToast(it.message ?: "Could not generate favicon package from this image.")
+                }
             }
         }
     }
@@ -472,11 +580,16 @@ fun ScreenshotBeautifierWorkspace(onToast: (String) -> Unit) {
                 text = "Save Beautified PNG",
                 leadingIcon = Icons.Outlined.Download,
                 onClick = {
-                    val bos = ByteArrayOutputStream()
-                    bmp.compress(Bitmap.CompressFormat.PNG, 100, bos)
-                    MediaProcessingEngine.saveImageToGallery(
-                        context, bos.toByteArray(), "ToolVerse_Framed_${System.currentTimeMillis()}.png", "image/png"
-                    ).onSuccess(onToast).onFailure { onToast(it.message ?: "Save failed.") }
+                    scope.launch {
+                        val msg = withContext(Dispatchers.IO) {
+                            val bos = ByteArrayOutputStream()
+                            bmp.compress(Bitmap.CompressFormat.PNG, 100, bos)
+                            MediaProcessingEngine.saveImageToGallery(
+                                context, bos.toByteArray(), "ToolVerse_Framed_${System.currentTimeMillis()}.png", "image/png"
+                            )
+                        }
+                        msg.onSuccess(onToast).onFailure { onToast(it.message ?: "Save failed.") }
+                    }
                 },
                 modifier = Modifier.fillMaxWidth()
             )

@@ -101,38 +101,48 @@ object MediaProcessingEngine {
             .map { String.format(java.util.Locale.US, "#%02X%02X%02X", Color.red(it.key), Color.green(it.key), Color.blue(it.key)) }
     }
 
-    fun compressPdf(context: Context, sourceUri: Uri, scaleFactor: Float = 0.72f, jpegQuality: Int = 60, maxPages: Int = 25): Result<CompressedPdfResult> = try {
+    fun compressPdf(context: Context, sourceUri: Uri, scaleFactor: Float = 0.72f, jpegQuality: Int = 60, maxPages: Int = 25): Result<CompressedPdfResult> = runCatching {
         val tempIn = File(context.cacheDir, "tv_pdf_in_${System.currentTimeMillis()}.pdf")
-        context.contentResolver.openInputStream(sourceUri)?.use { inp -> FileOutputStream(tempIn).use { inp.copyTo(it) } }
-            ?: return Result.failure(IllegalArgumentException("Unable to read PDF file."))
-        val origSize = tempIn.length()
-        val pfd = ParcelFileDescriptor.open(tempIn, ParcelFileDescriptor.MODE_READ_ONLY)
-        val renderer = PdfRenderer(pfd)
-        val pages = renderer.pageCount.coerceAtMost(maxPages)
         val doc = PdfDocument()
-        var preview: Bitmap? = null
-        for (i in 0 until pages) {
-            val page = renderer.openPage(i)
-            val w = (page.width * scaleFactor.coerceIn(0.35f, 1.0f)).toInt().coerceAtLeast(240)
-            val h = (page.height * scaleFactor.coerceIn(0.35f, 1.0f)).toInt().coerceAtLeast(320)
-            val bmp = createBitmap(w, h).apply { eraseColor(Color.WHITE) }
-            page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
-            page.close()
-            val bos = ByteArrayOutputStream()
-            bmp.compress(Bitmap.CompressFormat.JPEG, jpegQuality.coerceIn(25, 90), bos)
-            val decoded = BitmapFactory.decodeByteArray(bos.toByteArray(), 0, bos.size())
-            if (i == 0) preview = decoded
-            val outPage = doc.startPage(PdfDocument.PageInfo.Builder(w, h, i + 1).create())
-            outPage.canvas.drawBitmap(decoded, 0f, 0f, null)
-            doc.finishPage(outPage)
-            bmp.recycle()
+        var pfd: ParcelFileDescriptor? = null
+        var renderer: PdfRenderer? = null
+        try {
+            context.contentResolver.openInputStream(sourceUri)?.use { inp -> FileOutputStream(tempIn).use { inp.copyTo(it) } }
+                ?: throw IllegalArgumentException("Unable to read PDF file.")
+            val origSize = tempIn.length()
+            pfd = ParcelFileDescriptor.open(tempIn, ParcelFileDescriptor.MODE_READ_ONLY)
+            renderer = PdfRenderer(pfd)
+            val pages = renderer.pageCount.coerceAtMost(maxPages)
+            require(pages > 0) { "This PDF contains no readable pages." }
+            var preview: Bitmap? = null
+            for (i in 0 until pages) {
+                val page = renderer.openPage(i)
+                val w = (page.width * scaleFactor.coerceIn(0.35f, 1.0f)).toInt().coerceAtLeast(240)
+                val h = (page.height * scaleFactor.coerceIn(0.35f, 1.0f)).toInt().coerceAtLeast(320)
+                val bmp = createBitmap(w, h).apply { eraseColor(Color.WHITE) }
+                page.render(bmp, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                page.close()
+                val bos = ByteArrayOutputStream()
+                bmp.compress(Bitmap.CompressFormat.JPEG, jpegQuality.coerceIn(25, 90), bos)
+                val bytes = bos.toByteArray()
+                val decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: bmp
+                if (i == 0) preview = decoded.copy(Bitmap.Config.ARGB_8888, false)
+                val outPage = doc.startPage(PdfDocument.PageInfo.Builder(w, h, i + 1).create())
+                outPage.canvas.drawBitmap(decoded, 0f, 0f, null)
+                doc.finishPage(outPage)
+                if (decoded !== bmp) decoded.recycle()
+                bmp.recycle()
+            }
+            val outFile = File(context.cacheDir, "ToolVerse_Compressed_${System.currentTimeMillis()}.pdf")
+            FileOutputStream(outFile).use { doc.writeTo(it) }
+            CompressedPdfResult(outFile, pages, origSize, outFile.length(), preview)
+        } finally {
+            runCatching { renderer?.close() }
+            runCatching { pfd?.close() }
+            runCatching { doc.close() }
+            tempIn.delete()
         }
-        renderer.close(); pfd.close()
-        val outFile = File(context.cacheDir, "ToolVerse_Compressed_${System.currentTimeMillis()}.pdf")
-        FileOutputStream(outFile).use { doc.writeTo(it) }
-        doc.close(); tempIn.delete()
-        Result.success(CompressedPdfResult(outFile, pages, origSize, outFile.length(), preview))
-    } catch (e: Exception) { Result.failure(e) }
+    }
 
     fun saveImageToGallery(context: Context, bytes: ByteArray, displayName: String, mimeType: String): Result<String> = try {
         val values = ContentValues().apply {
