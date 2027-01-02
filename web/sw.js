@@ -1,4 +1,4 @@
-const CACHE = 'toolverse-web-v3';
+const CACHE = 'toolverse-web-v4';
 const ASSETS = [
   './',
   './index.html',

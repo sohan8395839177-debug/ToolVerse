@@ -48,19 +48,52 @@ object HealthAndUnitEngine {
         return if (isMale) base + 5.0 else base - 161.0
     }
 
+    data class HealthMacroSummary(
+        val bmr: Double,
+        val tdee: Double,
+        val lossCalories: Double,
+        val gainCalories: Double,
+        val proteinGrams: Double,
+        val carbsGrams: Double,
+        val fatGrams: Double
+    )
+
+    fun calculateHealthMacros(weightLbs: Double, heightInches: Double, ageYears: Int, isMale: Boolean, activityMultiplier: Double): HealthMacroSummary {
+        val safeW = weightLbs.coerceIn(40.0, 800.0)
+        val safeH = heightInches.coerceIn(36.0, 100.0)
+        val safeAge = ageYears.coerceIn(10, 120)
+        val bmr = bmrMifflinStJeor(safeW * 0.45359237, safeH * 2.54, safeAge, isMale).coerceAtLeast(800.0)
+        val tdee = bmr * activityMultiplier.coerceIn(1.1, 2.4)
+        val proteinG = (safeW * 0.8).coerceAtLeast(40.0)
+        val fatG = (tdee * 0.27 / 9.0).coerceAtLeast(25.0)
+        val carbsG = ((tdee - proteinG * 4.0 - fatG * 9.0) / 4.0).coerceAtLeast(40.0)
+        return HealthMacroSummary(
+            bmr = bmr,
+            tdee = tdee,
+            lossCalories = (tdee - 500).coerceAtLeast(1200.0),
+            gainCalories = tdee + 300,
+            proteinGrams = proteinG,
+            carbsGrams = carbsG,
+            fatGrams = fatG
+        )
+    }
+
     fun calculateHealthSuite(weightLbs: Double, heightInches: Double, ageYears: Int, isMale: Boolean, activityMultiplier: Double): GenericCalcResult {
-        val bmr = bmrMifflinStJeor(weightLbs * 0.45359237, heightInches * 2.54, ageYears, isMale)
-        val tdee = bmr * activityMultiplier
-        val maxHr = 220 - ageYears
-        val idealKg = if (isMale) 50.0 + 2.3 * (heightInches - 60.0) else 45.5 + 2.3 * (heightInches - 60.0)
+        val safeW = weightLbs.coerceIn(40.0, 800.0)
+        val safeH = heightInches.coerceIn(36.0, 100.0)
+        val safeAge = ageYears.coerceIn(10, 120)
+        val macros = calculateHealthMacros(safeW, safeH, safeAge, isMale, activityMultiplier)
+        val maxHr = (220 - safeAge).coerceAtLeast(100)
+        val idealKg = (if (isMale) 50.0 + 2.3 * (safeH - 60.0) else 45.5 + 2.3 * (safeH - 60.0)).coerceAtLeast(35.0)
         return GenericCalcResult(
-            "Daily Maintenance (TDEE)", "${tdee.toInt()} kcal",
+            "Daily Maintenance (TDEE)", "${macros.tdee.toInt()} kcal",
             listOf(
-                "BMR (Resting Burn)" to "${bmr.toInt()} kcal",
-                "Weight Loss (~500 deficit)" to "${(tdee - 500).coerceAtLeast(1200.0).toInt()} kcal",
-                "Lean Gain (~300 surplus)" to "${(tdee + 300).toInt()} kcal",
-                "Protein Target (0.8g/lb)" to "${(weightLbs * 0.8).toInt()} g",
-                "Hydration Guide" to "${(weightLbs * 0.5).toInt()} fl oz",
+                "BMR (Resting Burn)" to "${macros.bmr.toInt()} kcal",
+                "Weight Loss (~500 deficit)" to "${macros.lossCalories.toInt()} kcal",
+                "Lean Gain (~300 surplus)" to "${macros.gainCalories.toInt()} kcal",
+                "Protein Target (0.8g/lb)" to "${macros.proteinGrams.toInt()} g",
+                "Carbs / Fat Target" to "${macros.carbsGrams.toInt()} g / ${macros.fatGrams.toInt()} g",
+                "Hydration Guide" to "${(safeW * 0.5).toInt()} fl oz",
                 "Ideal Weight (Devine)" to String.format(Locale.US, "%.0f lbs", idealKg * 2.20462),
                 "Zone 2 Heart Rate" to "${(maxHr * 0.6).toInt()}–${(maxHr * 0.7).toInt()} bpm"
             ),

@@ -49,7 +49,11 @@ import com.example.engine.IpGeoResult
 import com.example.engine.PageSpeedResult
 import com.example.engine.SitemapAuditResult
 import com.example.engine.WhoisRdapResult
+import com.example.ui.components.AnalyticsCard
+import com.example.ui.components.BarMetricItem
 import com.example.ui.components.GradientPrimaryButton
+import com.example.ui.components.HorizontalProgressBars
+import com.example.ui.components.KpiMetricTile
 import com.example.ui.components.copyToClipboard
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.TvError
@@ -439,24 +443,27 @@ fun PageSpeedWorkspace(onToast: (String) -> Unit) {
         )
         errorMsg?.let { NetErrorBanner(it) }
         result?.let { p ->
-            val scores = listOf("Perf" to p.performanceScore, "Access" to p.accessibilityScore, "Best" to p.bestPracticesScore, "SEO" to p.seoScore)
-            Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-                Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        scores.forEach { (label, s) ->
-                            val c = when { s >= 90 -> TvSuccess; s >= 50 -> TvWarning; else -> TvError }
-                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                Text("$s", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold, color = c)
-                                Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
+            val scores = listOf(
+                "Performance" to p.performanceScore,
+                "Accessibility" to p.accessibilityScore,
+                "Best Practices" to p.bestPracticesScore,
+                "SEO" to p.seoScore
+            )
+            AnalyticsCard("Lighthouse Score Breakdown", "Strategy: ${strategy.replaceFirstChar { it.uppercase() }}") {
+                HorizontalProgressBars(
+                    items = scores.map { (label, s) ->
+                        val c = when { s >= 90 -> TvSuccess; s >= 50 -> TvWarning; else -> TvError }
+                        BarMetricItem(label, s.toDouble(), "$s / 100", c, 100.0)
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    InfoRow("First Contentful Paint (FCP)", p.fcp, mono = true)
-                    InfoRow("Largest Contentful Paint (LCP)", p.lcp, mono = true)
-                    InfoRow("Cumulative Layout Shift (CLS)", p.cls, mono = true)
-                    InfoRow("Total Blocking Time (TBT)", p.tbt, mono = true)
-                }
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KpiMetricTile("FCP", p.fcp, TvSuccess, Modifier.weight(1f))
+                KpiMetricTile("LCP", p.lcp, TvWarning, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KpiMetricTile("CLS", p.cls, TvSuccess, Modifier.weight(1f))
+                KpiMetricTile("TBT", p.tbt, TvWarning, Modifier.weight(1f))
             }
         }
     }

@@ -66,6 +66,7 @@ import com.example.registry.ToolDefinition
 import com.example.registry.ToolRegistry
 import com.example.ui.components.CategoryPillCard
 import com.example.ui.components.Icon3DBadge
+import com.example.ui.components.ProfileAvatar
 import com.example.ui.components.SectionHeader
 import com.example.ui.components.ToolCard
 import com.example.ui.components.ToolListRow
@@ -212,40 +213,14 @@ fun HomeScreen(
                         .testTag("profile_avatar_btn"),
                     contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(TvGradients.Primary)
-                            .padding(2.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (!userPhotoUrl.isNullOrBlank()) {
-                            AsyncImage(
-                                model = userPhotoUrl,
-                                contentDescription = "Profile",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(CircleShape)
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surface),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = firstName.first().uppercase(),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                        }
-                    }
+                    ProfileAvatar(
+                        displayName = userDisplayName,
+                        photoSource = userPhotoUrl,
+                        size = 40.dp,
+                        ringWidth = 2.dp,
+                        initialStyle = MaterialTheme.typography.labelLarge,
+                        contentDescription = "Profile"
+                    )
                 }
             }
         }

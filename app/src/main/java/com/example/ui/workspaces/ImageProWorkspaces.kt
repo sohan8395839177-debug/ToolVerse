@@ -243,13 +243,25 @@ fun SvgRasterizerWorkspace(onToast: (String) -> Unit) {
                         settings.javaScriptEnabled = false
                         settings.allowFileAccess = false
                         settings.allowContentAccess = false
+                        tag = htmlDoc
                         loadDataWithBaseURL(null, htmlDoc, "text/html", "UTF-8", null)
                         webViewRef = this
                     }
                 },
                 update = { wv ->
-                    wv.loadDataWithBaseURL(null, htmlDoc, "text/html", "UTF-8", null)
+                    if (wv.tag != htmlDoc) {
+                        wv.tag = htmlDoc
+                        wv.loadDataWithBaseURL(null, htmlDoc, "text/html", "UTF-8", null)
+                    }
                     webViewRef = wv
+                },
+                onRelease = { wv ->
+                    if (webViewRef === wv) webViewRef = null
+                    try {
+                        wv.stopLoading()
+                        wv.destroy()
+                    } catch (_: Exception) {
+                    }
                 },
                 modifier = Modifier.fillMaxWidth().height(200.dp).padding(16.dp)
             )

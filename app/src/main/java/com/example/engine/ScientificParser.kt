@@ -41,7 +41,8 @@ object ScientificParser {
             return String.format(java.util.Locale.US, "%.8e", value)
         }
         val rounded = if (abs(value) < 1e-12) 0.0 else value
-        return DecimalFormat("#,##0.##########").format(rounded)
+        val symbols = java.text.DecimalFormatSymbols(java.util.Locale.US)
+        return DecimalFormat("#,##0.##########", symbols).format(rounded)
     }
 
     private class Parser(private val str: String, private val useDegrees: Boolean) {

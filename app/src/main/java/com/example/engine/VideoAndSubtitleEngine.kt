@@ -359,27 +359,39 @@ object VideoAndSubtitleEngine {
     }
 
     /** Generates timestamped .SRT or .VTT subtitles from audio/video using Gemini Multimodal. */
-    suspend fun generateSubtitlesWithGemini(context: Context, mediaUri: Uri, format: String = "SRT"): Result<String> = runCatching {
-        val (tmp, size) = copyUriToTemp(context, mediaUri, "media")
-        try {
+    suspend fun generateSubtitlesWithGemini(context: Context, mediaUri: Uri, format: String = "SRT"): Result<String> {
+        val (tmp, size) = try {
+            copyUriToTemp(context, mediaUri, "media")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return Result.failure(e)
+        }
+        return try {
             val mime = context.contentResolver.getType(mediaUri) ?: "audio/mp4"
-            val payloadBytes = if (size > 10 * 1024 * 1024) {
-                throw IllegalArgumentException("Please select a clip under 10 MB for subtitle transcription.")
-            } else tmp.readBytes()
-            val prompt = if (format.equals("VTT", true)) {
-                "Transcribe the speech in this media into a valid WebVTT (.vtt) subtitle file starting with WEBVTT and accurate HH:MM:SS.mmm timestamps. Output ONLY the VTT content."
-            } else {
-                "Transcribe the speech in this media into a valid SubRip (.srt) subtitle file with numbered cues and HH:MM:SS,mmm --> HH:MM:SS,mmm timestamps. Output ONLY the SRT content."
+            if (size > 10 * 1024 * 1024) {
+                return Result.failure(IllegalArgumentException("Please select a clip under 10 MB for subtitle transcription."))
             }
-            val model = Firebase.ai.generativeModel(
-                modelName = "gemini-4-hydrogen",
-                generationConfig = generationConfig { thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.LOW } }
-            )
-            val resp = model.generateContent(content("user") {
+            val payloadBytes = tmp.readBytes()
+            val prompt = if (format.equals("VTT", true)) {
+                "Transcribe the speech in this media into a valid WebVTT (.vtt) subtitle file starting with WEBVTT and accurate HH:MM:SS.mmm timestamps. Output ONLY the VTT content without markdown fences."
+            } else {
+                "Transcribe the speech in this media into a valid SubRip (.srt) subtitle file with numbered cues and HH:MM:SS,mmm --> HH:MM:SS,mmm timestamps. Output ONLY the SRT content without markdown fences."
+            }
+            val inputContent = content("user") {
                 inlineData(payloadBytes, mime)
                 text(prompt)
-            })
-            resp.text.orEmpty().trim().ifBlank { throw IllegalStateException("No speech detected or empty transcript.") }
-        } finally { tmp.delete() }
+            }
+            val raw = com.example.firebase.AiClientHelper.streamMultimodalWithFallback(inputContent)
+            val cleaned = com.example.firebase.AiClientHelper.stripFileCodeFence(raw)
+            if (cleaned.isBlank()) Result.failure(IllegalStateException("No speech detected or empty transcript."))
+            else Result.success(cleaned)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(com.example.firebase.AiClientHelper.formatAiError(e), e))
+        } finally {
+            tmp.delete()
+        }
     }
 }

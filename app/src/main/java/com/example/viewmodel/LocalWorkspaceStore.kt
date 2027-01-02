@@ -31,8 +31,11 @@ class LocalWorkspaceStore(context: Context) {
                 id = "main",
                 userId = GUEST_UID,
                 displayName = obj.optString("displayName", "ToolVerse User"),
-                email = null,
-                photoUrl = null,
+                email = obj.optString("email", "").ifBlank { null },
+                photoUrl = if (obj.has("photoUrl")) obj.optString("photoUrl", "") else null,
+                phone = obj.optString("phone", ""),
+                location = obj.optString("location", ""),
+                bio = obj.optString("bio", ""),
                 planTier = "FREE",
                 darkMode = obj.optBoolean("darkMode", false),
                 notifyProcessing = obj.optBoolean("notifyProcessing", true),
@@ -47,10 +50,17 @@ class LocalWorkspaceStore(context: Context) {
     fun saveProfile(profile: UserProfileRecord) {
         val obj = JSONObject()
             .put("displayName", profile.displayName)
+            .put("email", profile.email ?: "")
+            .put("phone", profile.phone)
+            .put("location", profile.location)
+            .put("bio", profile.bio)
             .put("darkMode", profile.darkMode)
             .put("notifyProcessing", profile.notifyProcessing)
             .put("notifyUpdates", profile.notifyUpdates)
             .put("notifySecurity", profile.notifySecurity)
+        if (profile.photoUrl != null) {
+            obj.put("photoUrl", profile.photoUrl)
+        }
         prefs.edit { putString(KEY_PROFILE, obj.toString()) }
     }
 
@@ -189,7 +199,11 @@ class LocalWorkspaceStore(context: Context) {
             userId = GUEST_UID,
             title = o.optString("title"),
             completed = o.optBoolean("completed", false),
-            priority = o.optString("priority", "MEDIUM")
+            priority = o.optString("priority", "MEDIUM"),
+            dueDate = o.optString("dueDate", ""),
+            category = o.optString("category", "General").ifBlank { "General" },
+            notes = o.optString("notes", ""),
+            subtasksJson = o.optString("subtasksJson", "")
         )
     }
 
@@ -202,6 +216,10 @@ class LocalWorkspaceStore(context: Context) {
                     .put("title", it.title)
                     .put("completed", it.completed)
                     .put("priority", it.priority)
+                    .put("dueDate", it.dueDate)
+                    .put("category", it.category)
+                    .put("notes", it.notes)
+                    .put("subtasksJson", it.subtasksJson)
             )
         }
         prefs.edit { putString(KEY_TODOS, arr.toString()) }

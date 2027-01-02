@@ -111,7 +111,7 @@ fun ToolWorkspaceScreen(
     onBack: () -> Unit,
     onToggleFavorite: (ToolDefinition) -> Unit,
     onOpenTool: (ToolDefinition) -> Unit,
-    onOpenProductivity: () -> Unit,
+    onOpenProductivity: (Int) -> Unit,
     onRunAiTool: (toolName: String, instruction: String, userInput: String) -> Unit,
     onResetAiTool: () -> Unit,
     onSaveReport: (title: String, summary: String, payloadText: String) -> Unit,
@@ -278,7 +278,17 @@ fun ToolWorkspaceScreen(
                     ToolWorkspaceType.ICS_GENERATOR -> IcsGeneratorWorkspace(onToast)
                     ToolWorkspaceType.AI_TOOL_RUNNER -> AiToolRunnerWorkspace(tool, aiState, onRunAiTool, onSaveReport, onToast)
                     ToolWorkspaceType.PRODUCTIVITY_HUB -> {
-                        LaunchedEffect(Unit) { onOpenProductivity() }
+                        val targetTab = remember(tool.id) {
+                            val name = tool.name.lowercase()
+                            when {
+                                "task" in name || "to-do" in name || "todo" in name -> 1
+                                "habit" in name || "streak" in name -> 2
+                                "pomodoro" in name || "focus" in name || "timer" in name -> 3
+                                "report" in name || "saved" in name -> 4
+                                else -> 0
+                            }
+                        }
+                        LaunchedEffect(tool.id) { onOpenProductivity(targetTab) }
                         Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface) {
                             Text("Opening Productivity Hub...", modifier = Modifier.padding(16.dp))
                         }

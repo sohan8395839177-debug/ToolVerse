@@ -415,7 +415,7 @@
       else if (actionLabel === 'reset') authForgotBtn.textContent = 'Sending reset link...';
     } else {
       authGoogleBtn.textContent = isSignup ? 'Sign Up with Google' : 'Continue with Google';
-      authSubmitBtn.textContent = isSignup ? 'Create Account with Email' : 'Log In with Email';
+      authSubmitBtn.textContent = isSignup ? 'Create Account' : 'Log In';
       authForgotBtn.textContent = 'Forgot Password?';
     }
   }
@@ -440,7 +440,7 @@
     authForgotRow.classList.toggle('hidden', isSignup);
     authModalTitle.textContent = isSignup ? 'Create Your Space' : 'Welcome Back';
     authGoogleBtn.textContent = isSignup ? 'Sign Up with Google' : 'Continue with Google';
-    authSubmitBtn.textContent = isSignup ? 'Create Account with Email' : 'Log In with Email';
+    authSubmitBtn.textContent = isSignup ? 'Create Account' : 'Log In';
     authPwdInput.setAttribute('autocomplete', isSignup ? 'new-password' : 'current-password');
     setAuthMessage('', '');
   }
@@ -597,7 +597,7 @@
       const msg = mapWebAuthError(err);
       if (msg) setAuthMessage(msg, '');
       if (err?.code === 'auth/account-exists-with-different-credential') {
-        setAuthMessage(msg, 'Tip: Switch to Log In with Email using the same address, then reconnect Google.');
+        setAuthMessage(msg, 'Tip: Switch to Log In using the same email address, then reconnect Google.');
       }
     } finally {
       setAuthBusy(false);

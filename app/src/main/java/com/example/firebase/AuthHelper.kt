@@ -16,6 +16,7 @@ import androidx.credentials.exceptions.GetCredentialProviderConfigurationExcepti
 import androidx.credentials.exceptions.GetCredentialUnsupportedException
 import androidx.credentials.exceptions.NoCredentialException
 import com.example.BuildConfig
+import com.example.R
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -82,18 +83,11 @@ tailrec fun Context?.findActivity(): Activity? = when (this) {
     else -> null
 }
 
-private fun resolveDefaultWebClientId(context: Context): String? {
-    val resId = context.resources.getIdentifier(
-        "default_web_client_id",
-        "string",
-        context.packageName
-    )
-    if (resId == 0) return null
-    return try {
-        context.getString(resId).trim().takeIf { it.isNotBlank() && it.contains("googleusercontent") }
-    } catch (_: Exception) {
-        null
-    }
+private fun resolveDefaultWebClientId(context: Context): String? = try {
+    context.getString(R.string.default_web_client_id).trim()
+        .takeIf { it.isNotBlank() && it.contains("googleusercontent") }
+} catch (_: Exception) {
+    null
 }
 
 internal fun hasDefaultWebClientId(context: Context): Boolean =

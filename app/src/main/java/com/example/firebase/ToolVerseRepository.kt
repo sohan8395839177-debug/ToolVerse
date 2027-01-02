@@ -3,6 +3,7 @@ package com.example.firebase
 import android.content.Context
 import com.example.R
 import com.google.firebase.Firebase
+import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
 import com.google.firebase.firestore.FieldValue
@@ -102,6 +103,60 @@ class ToolVerseRepository(private val db: FirebaseFirestore) {
         notifyUpdates?.let { updates["notifyUpdates"] = it }
         notifySecurity?.let { updates["notifySecurity"] = it }
         userDoc(uid).collection("profile").document("main").update(updates).await()
+    }
+
+    suspend fun updateProfileDetails(
+        displayName: String,
+        photoUrl: String?,
+        phone: String,
+        location: String,
+        bio: String
+    ): Result<Unit> = runCatching {
+        val uid = requireUserId()
+        val cleanName = displayName.trim().take(60)
+        val cleanPhone = phone.trim().take(20)
+        val cleanLocation = location.trim().take(80)
+        val cleanBio = bio.trim().take(200)
+        val ref = userDoc(uid).collection("profile").document("main")
+        val snap = ref.get().await()
+        if (snap.exists()) {
+            val updates = mutableMapOf<String, Any?>(
+                "displayName" to cleanName,
+                "phone" to cleanPhone,
+                "location" to cleanLocation,
+                "bio" to cleanBio,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            if (photoUrl != null) {
+                updates["photoUrl"] = photoUrl
+            }
+            ref.update(updates).await()
+        } else {
+            val data = hashMapOf<String, Any?>(
+                "userId" to uid,
+                "displayName" to cleanName,
+                "email" to auth.currentUser?.email,
+                "photoUrl" to (photoUrl ?: auth.currentUser?.photoUrl?.toString()),
+                "phone" to cleanPhone,
+                "location" to cleanLocation,
+                "bio" to cleanBio,
+                "planTier" to "FREE",
+                "darkMode" to false,
+                "notifyProcessing" to true,
+                "notifyUpdates" to true,
+                "notifySecurity" to true,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            ref.set(data).await()
+        }
+        try {
+            val req = UserProfileChangeRequest.Builder()
+                .setDisplayName(cleanName)
+                .build()
+            auth.currentUser?.updateProfile(req)?.await()
+        } catch (_: Exception) {
+        }
     }
 
     fun observeFavorites(): Flow<List<FavoriteToolRecord>> = flow {
@@ -277,6 +332,17 @@ class ToolVerseRepository(private val db: FirebaseFirestore) {
         ).await()
     }
 
+    suspend fun updateNote(id: String, title: String, body: String): Result<Unit> = runCatching {
+        val uid = requireUserId()
+        userDoc(uid).collection("notes").document(id).update(
+            mapOf(
+                "title" to title.trim().ifBlank { "Untitled Note" }.take(120),
+                "body" to body.trim().take(5000),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+    }
+
     suspend fun toggleNotePin(id: String, pinned: Boolean): Result<Unit> = runCatching {
         val uid = requireUserId()
         userDoc(uid).collection("notes").document(id).update(
@@ -301,18 +367,62 @@ class ToolVerseRepository(private val db: FirebaseFirestore) {
         )
     }
 
-    suspend fun addTodo(title: String, priority: String): Result<Unit> = runCatching {
+    suspend fun addTodo(
+        title: String,
+        priority: String,
+        dueDate: String = "",
+        category: String = "General",
+        notes: String = "",
+        subtasksJson: String = ""
+    ): Result<Unit> = runCatching {
         val uid = requireUserId()
         userDoc(uid).collection("todos").add(
             hashMapOf(
                 "userId" to uid,
-                "title" to title,
+                "title" to title.trim().take(120),
                 "completed" to false,
                 "priority" to priority,
+                "dueDate" to dueDate.trim().take(20),
+                "category" to category.trim().ifBlank { "General" }.take(30),
+                "notes" to notes.trim().take(500),
+                "subtasksJson" to subtasksJson.take(4000),
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
         ).await()
+    }
+
+    suspend fun updateTodo(
+        id: String,
+        title: String,
+        priority: String,
+        dueDate: String,
+        category: String,
+        notes: String,
+        subtasksJson: String = ""
+    ): Result<Unit> = runCatching {
+        val uid = requireUserId()
+        userDoc(uid).collection("todos").document(id).update(
+            mapOf(
+                "title" to title.trim().take(120),
+                "priority" to priority,
+                "dueDate" to dueDate.trim().take(20),
+                "category" to category.trim().ifBlank { "General" }.take(30),
+                "notes" to notes.trim().take(500),
+                "subtasksJson" to subtasksJson.take(4000),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+    }
+
+    suspend fun clearCompletedTodos(ids: List<String>): Result<Unit> = runCatching {
+        if (ids.isEmpty()) return@runCatching
+        val uid = requireUserId()
+        val batch = db.batch()
+        ids.forEach { id ->
+            batch.delete(userDoc(uid).collection("todos").document(id))
+        }
+        batch.commit().await()
     }
 
     suspend fun toggleTodo(id: String, completed: Boolean): Result<Unit> = runCatching {
@@ -344,10 +454,20 @@ class ToolVerseRepository(private val db: FirebaseFirestore) {
         userDoc(uid).collection("habits").add(
             hashMapOf(
                 "userId" to uid,
-                "name" to name,
+                "name" to name.trim().take(80),
                 "streakDays" to 0L,
                 "lastCompletedDate" to null,
                 "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+    }
+
+    suspend fun updateHabitName(id: String, name: String): Result<Unit> = runCatching {
+        val uid = requireUserId()
+        userDoc(uid).collection("habits").document(id).update(
+            mapOf(
+                "name" to name.trim().take(80),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
         ).await()
@@ -361,6 +481,19 @@ class ToolVerseRepository(private val db: FirebaseFirestore) {
             mapOf(
                 "streakDays" to (habit.streakDays + 1L),
                 "lastCompletedDate" to today,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+    }
+
+    suspend fun undoHabitCheckIn(habit: HabitRecord): Result<Unit> = runCatching {
+        val uid = requireUserId()
+        val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+        if (habit.lastCompletedDate != today) return@runCatching
+        userDoc(uid).collection("habits").document(habit.id).update(
+            mapOf(
+                "streakDays" to (habit.streakDays - 1L).coerceAtLeast(0L),
+                "lastCompletedDate" to null,
                 "updatedAt" to FieldValue.serverTimestamp()
             )
         ).await()

@@ -48,9 +48,11 @@ import com.example.engine.CurrencyConversionResult
 import com.example.engine.LiveNetworkAndIcsEngine
 import com.example.engine.SslCertificateInfo
 import com.example.ui.components.GradientPrimaryButton
+import com.example.ui.components.SpectrumMeterBar
 import com.example.ui.components.copyToClipboard
 import com.example.ui.components.shareTextContent
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.TvError
 import com.example.ui.theme.TvGradients
 import com.example.ui.theme.TvSuccess
 import com.example.ui.theme.TvWarning
@@ -203,8 +205,16 @@ fun SslCheckerWorkspace(onToast: (String) -> Unit) {
             ) {
                 Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Surface(color = badgeColor.copy(alpha = 0.14f), shape = RoundedCornerShape(8.dp)) {
-                        Text(cert.status, color = badgeColor, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
+                        Text("${cert.status} • ${cert.daysRemaining} days left", color = badgeColor, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp))
                     }
+                    SpectrumMeterBar(
+                        fraction = (cert.daysRemaining.toFloat() / 365f).coerceIn(0f, 1f),
+                        segments = listOf(
+                            "Expired" to TvError,
+                            "Expiring" to TvWarning,
+                            "Valid" to TvSuccess
+                        )
+                    )
                     rows.forEachIndexed { idx, (k, v) ->
                         Column {
                             Text(k, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

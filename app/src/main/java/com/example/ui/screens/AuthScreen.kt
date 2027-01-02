@@ -1,11 +1,9 @@
 package com.example.ui.screens
 
-import android.content.ClipData
-import android.content.ClipboardManager
-import android.content.Context
 import android.util.Patterns
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -13,7 +11,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -39,17 +36,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.AutoAwesome
-import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.CloudSync
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Email
-import androidx.compose.material.icons.outlined.ExpandLess
-import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -66,7 +61,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -77,12 +71,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -91,9 +83,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
-import com.example.BuildConfig
 import com.example.R
-import com.example.firebase.collectAuthDiagnostics
 import com.example.registry.ToolRegistry
 import com.example.ui.components.GradientPrimaryButton
 import com.example.ui.components.Icon3DBadge
@@ -116,7 +106,6 @@ fun AuthScreen(
     onContinueAsGuest: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val context = LocalContext.current
     val isBusy = isSigningIn || isEmailBusy
     val toolCount by produceState(initialValue = 250) {
         value = withContext(Dispatchers.Default) { ToolRegistry.allTools.size }
@@ -149,7 +138,7 @@ fun AuthScreen(
 
     val backgroundBrush = Brush.verticalGradient(
         colors = listOf(
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.30f),
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.22f),
             MaterialTheme.colorScheme.background,
             MaterialTheme.colorScheme.background
         )
@@ -209,7 +198,6 @@ fun AuthScreen(
         ) { isAuthPanelOpen ->
             if (!isAuthPanelOpen) {
                 AuthWelcomeLanding(
-                    context = context,
                     toolCount = toolCount,
                     isBusy = isBusy,
                     onLoginClick = { openAuthPanel(tab = 0) },
@@ -217,7 +205,6 @@ fun AuthScreen(
                 )
             } else {
                 AuthCredentialsPage(
-                    context = context,
                     toolCount = toolCount,
                     selectedTab = selectedTab,
                     fullName = fullName,
@@ -262,7 +249,6 @@ fun AuthScreen(
 
 @Composable
 private fun AuthWelcomeLanding(
-    context: Context,
     toolCount: Int,
     isBusy: Boolean,
     onLoginClick: () -> Unit,
@@ -273,7 +259,7 @@ private fun AuthWelcomeLanding(
             .fillMaxSize()
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 20.dp),
+            .padding(horizontal = 20.dp, vertical = 20.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Column(
@@ -282,32 +268,32 @@ private fun AuthWelcomeLanding(
                 .widthIn(max = 500.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(10.dp))
 
             // Centered Circular Brand Mark
             Surface(
                 modifier = Modifier
-                    .size(84.dp)
+                    .size(96.dp)
                     .shadow(
-                        elevation = 10.dp,
+                        elevation = 12.dp,
                         shape = CircleShape,
-                        ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
-                        spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+                        ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f),
+                        spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                     ),
                 shape = CircleShape,
                 color = MaterialTheme.colorScheme.surface
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    ToolVerseLogoMark(size = 44.dp)
+                    ToolVerseLogoMark(size = 52.dp)
                 }
             }
 
-            Spacer(Modifier.height(18.dp))
+            Spacer(Modifier.height(20.dp))
 
             Text(
                 text = stringResource(R.string.app_name),
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
+                style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Normal,
                 color = MaterialTheme.colorScheme.onBackground,
                 textAlign = TextAlign.Center
             )
@@ -319,30 +305,30 @@ private fun AuthWelcomeLanding(
                 textAlign = TextAlign.Center
             )
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(26.dp))
 
-            // 3D Glassmorphic Hero Banner matching the original landing page
-            val heroShape = RoundedCornerShape(24.dp)
+            // 3D Glassmorphic Hero Banner matching the screenshot proportions and vibrant finish
+            val heroShape = RoundedCornerShape(26.dp)
             val previewPainter = if (LocalInspectionMode.current) {
-                painterResource(R.drawable.img_auth_3d_hero)
+                painterResource(R.drawable.img_hero_banner)
             } else {
                 null
             }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
+                    .aspectRatio(1.56f)
                     .shadow(
-                        elevation = 10.dp,
+                        elevation = 8.dp,
                         shape = heroShape,
-                        ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f),
-                        spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                        ambientColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f),
+                        spotColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
                     )
                     .clip(heroShape)
                     .background(TvGradients.Hero)
             ) {
                 AsyncImage(
-                    model = R.drawable.img_auth_3d_hero,
+                    model = R.drawable.img_hero_banner,
                     contentDescription = "ToolVerse 3D workspace hero banner",
                     placeholder = previewPainter,
                     error = previewPainter,
@@ -355,45 +341,45 @@ private fun AuthWelcomeLanding(
                         .background(
                             Brush.verticalGradient(
                                 0.0f to Color.Transparent,
-                                0.45f to Color(0xFF15103B).copy(alpha = 0.24f),
-                                1.0f to Color(0xFF15103B).copy(alpha = 0.78f)
+                                0.55f to Color(0xFF15103B).copy(alpha = 0.14f),
+                                1.0f to Color(0xFF15103B).copy(alpha = 0.56f)
                             )
                         )
                 )
                 Column(
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .fillMaxWidth(0.84f)
+                        .fillMaxWidth(0.92f)
                         .padding(horizontal = 20.dp, vertical = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Text(
                         text = "$toolCount+ Registered Tools",
                         style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         color = Color.White
                     )
                     Text(
                         text = "On-device calculators, PDF & image studio, dev utilities & Gemini AI.",
-                        style = MaterialTheme.typography.bodySmall,
+                        style = MaterialTheme.typography.bodyMedium,
                         color = Color.White.copy(alpha = 0.92f)
                     )
                 }
             }
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(24.dp))
 
             // Clean Feature Trust Card
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(26.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                shadowElevation = 2.dp
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
+                shadowElevation = 3.dp
             ) {
                 Column(
-                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 18.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 22.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp)
                 ) {
                     AuthFeatureRow(
                         icon = Icons.Outlined.CloudSync,
@@ -418,22 +404,31 @@ private fun AuthWelcomeLanding(
 
             Spacer(Modifier.height(24.dp))
 
-            // Dual Action Bar (Log In & Sign Up) replacing the single CTA at the marked positions
+            // Dual Action Bar (Log In & Sign Up) with matching outlined styling
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                GradientPrimaryButton(
-                    text = stringResource(R.string.auth_tab_login),
-                    enabled = !isBusy,
+                OutlinedButton(
                     onClick = onLoginClick,
-                    cornerRadius = 14.dp,
+                    enabled = !isBusy,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .weight(1f)
                         .height(52.dp)
                         .testTag("landing_login_button")
-                )
+                ) {
+                    Text(
+                        text = stringResource(R.string.auth_tab_login),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 OutlinedButton(
                     onClick = onSignUpClick,
                     enabled = !isBusy,
@@ -472,10 +467,6 @@ private fun AuthWelcomeLanding(
                     .background(TvGradients.Primary)
             )
 
-            if (BuildConfig.DEBUG) {
-                Spacer(Modifier.height(16.dp))
-                DebugAuthDiagnosticsCard(context = context)
-            }
             Spacer(Modifier.height(12.dp))
         }
     }
@@ -483,7 +474,6 @@ private fun AuthWelcomeLanding(
 
 @Composable
 private fun AuthCredentialsPage(
-    context: Context,
     toolCount: Int,
     selectedTab: Int,
     fullName: String,
@@ -601,7 +591,7 @@ private fun AuthCredentialsPage(
                             color = MaterialTheme.colorScheme.outlineVariant
                         )
                         Text(
-                            text = "or with email",
+                            text = "or",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -759,12 +749,45 @@ private fun AuthCredentialsPage(
                         }
                     }
 
-                    // Manual Email Form Action
-                    OutlinedButton(
+                    // Manual Email Form Action — turns solid blue once required details are entered
+                    val isFormFilled = if (selectedTab == 0) {
+                        email.isNotBlank() && password.isNotBlank()
+                    } else {
+                        fullName.isNotBlank() && email.isNotBlank() && password.isNotBlank() && confirmPassword.isNotBlank()
+                    }
+                    val activeBlue = isFormFilled && !isBusy
+                    val submitContainerColor by animateColorAsState(
+                        targetValue = if (activeBlue) TvSecondary else Color.Transparent,
+                        label = "auth_submit_container"
+                    )
+                    val submitContentColor by animateColorAsState(
+                        targetValue = when {
+                            isBusy -> MaterialTheme.colorScheme.onSurfaceVariant
+                            activeBlue -> Color.White
+                            else -> MaterialTheme.colorScheme.primary
+                        },
+                        label = "auth_submit_content"
+                    )
+                    val submitBorderColor by animateColorAsState(
+                        targetValue = if (activeBlue) TvSecondary else MaterialTheme.colorScheme.primary.copy(alpha = 0.45f),
+                        label = "auth_submit_border"
+                    )
+
+                    Button(
                         onClick = onSubmitEmailForm,
                         enabled = !isBusy,
                         shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                        border = BorderStroke(1.dp, submitBorderColor),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = submitContainerColor,
+                            contentColor = submitContentColor,
+                            disabledContainerColor = Color.Transparent,
+                            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        ),
+                        elevation = ButtonDefaults.buttonElevation(
+                            defaultElevation = if (activeBlue) 2.dp else 0.dp,
+                            pressedElevation = if (activeBlue) 1.dp else 0.dp
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(48.dp)
@@ -773,11 +796,10 @@ private fun AuthCredentialsPage(
                         Text(
                             text = when {
                                 isEmailBusy -> "Please wait..."
-                                selectedTab == 0 -> "Log In with Email"
-                                else -> "Create Account with Email"
+                                selectedTab == 0 -> "Log In"
+                                else -> "Create Account"
                             },
-                            fontWeight = FontWeight.SemiBold,
-                            color = if (isBusy) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
 
@@ -819,11 +841,6 @@ private fun AuthCredentialsPage(
 
             Spacer(Modifier.height(6.dp))
 
-            if (BuildConfig.DEBUG) {
-                DebugAuthDiagnosticsCard(context = context)
-                Spacer(Modifier.height(14.dp))
-            }
-
             Text(
                 text = stringResource(R.string.auth_security_note),
                 style = MaterialTheme.typography.bodySmall,
@@ -844,84 +861,6 @@ private fun AuthCredentialsPage(
 }
 
 @Composable
-private fun DebugAuthDiagnosticsCard(context: Context) {
-    var expanded by rememberSaveable { mutableStateOf(false) }
-    var copied by rememberSaveable { mutableStateOf(false) }
-    val diagnostics = remember(context) { collectAuthDiagnostics(context) }
-
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clickable { expanded = !expanded }
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
-                    .testTag("debug_auth_diagnostics_toggle"),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.BugReport,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = "Debug Auth Diagnostics",
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.weight(1f)
-                )
-                Icon(
-                    imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                    contentDescription = if (expanded) "Collapse diagnostics" else "Expand diagnostics",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            if (expanded) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Column(
-                    modifier = Modifier.padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = diagnostics.formatReport(),
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                            cb?.setPrimaryClip(ClipData.newPlainText("ToolVerse Auth Diagnostics", diagnostics.formatReport()))
-                            copied = true
-                        },
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier
-                            .heightIn(min = 48.dp)
-                            .testTag("debug_auth_copy_btn")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.ContentCopy,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(if (copied) "Copied Report" else "Copy Diagnostics")
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun AuthFeatureRow(
     icon: ImageVector,
     accent: Color,
@@ -936,21 +875,21 @@ private fun AuthFeatureRow(
             icon = icon,
             contentDescription = null,
             accentColor = accent,
-            size = 42.dp,
-            iconSize = 21.dp,
-            cornerRadius = 12.dp
+            size = 48.dp,
+            iconSize = 24.dp,
+            cornerRadius = 14.dp
         )
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
+        Spacer(Modifier.width(16.dp))
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = description,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

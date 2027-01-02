@@ -14,6 +14,9 @@ data class UserProfileRecord(
     val displayName: String = "",
     val email: String? = null,
     val photoUrl: String? = null,
+    val phone: String = "",
+    val location: String = "",
+    val bio: String = "",
     val planTier: String = "FREE",
     val adsRemoved: Boolean = false,
     val darkMode: Boolean = false,
@@ -85,6 +88,12 @@ data class ProductivityNoteRecord(
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
 
+data class TaskSubtask(
+    val id: String,
+    val title: String,
+    val done: Boolean = false
+)
+
 @Keep
 @IgnoreExtraProperties
 data class TodoItemRecord(
@@ -93,9 +102,56 @@ data class TodoItemRecord(
     val title: String = "",
     val completed: Boolean = false,
     val priority: String = "MEDIUM",
+    val dueDate: String = "",
+    val category: String = "General",
+    val notes: String = "",
+    val subtasksJson: String = "",
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
+
+object TaskSubtaskCodec {
+    fun decode(raw: String): List<TaskSubtask> {
+        if (raw.isBlank()) return emptyList()
+        return try {
+            val arr = org.json.JSONArray(raw)
+            buildList(arr.length()) {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val title = obj.optString("title", "").trim()
+                    if (title.isEmpty()) continue
+                    add(
+                        TaskSubtask(
+                            id = obj.optString("id", "st_$i"),
+                            title = title,
+                            done = obj.optBoolean("done", false)
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun encode(items: List<TaskSubtask>): String {
+        val clean = items.mapNotNull {
+            val t = it.title.trim()
+            if (t.isEmpty()) null else it.copy(title = t)
+        }
+        if (clean.isEmpty()) return ""
+        val arr = org.json.JSONArray()
+        clean.forEach { st ->
+            arr.put(
+                org.json.JSONObject()
+                    .put("id", st.id)
+                    .put("title", st.title.take(120))
+                    .put("done", st.done)
+            )
+        }
+        return arr.toString()
+    }
+}
 
 @Keep
 @IgnoreExtraProperties

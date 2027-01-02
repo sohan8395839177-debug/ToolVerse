@@ -294,6 +294,55 @@ class MainViewModel(
         }
     }
 
+    fun updateProfileDetails(
+        displayName: String,
+        email: String?,
+        photoUrl: String?,
+        phone: String,
+        location: String,
+        bio: String,
+        onComplete: (success: Boolean) -> Unit = {}
+    ) {
+        val cleanName = displayName.trim().take(60)
+        val cleanPhone = phone.trim().take(20)
+        val cleanLocation = location.trim().take(80)
+        val cleanBio = bio.trim().take(200)
+        val cleanEmail = email?.trim()?.ifBlank { null }
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch {
+                repo.updateProfileDetails(
+                    displayName = cleanName,
+                    photoUrl = photoUrl,
+                    phone = cleanPhone,
+                    location = cleanLocation,
+                    bio = cleanBio
+                ).onSuccess {
+                    _toastMessage.value = "Profile updated."
+                    onComplete(true)
+                }.onFailure { err ->
+                    _toastMessage.value = err.message ?: "Could not update profile."
+                    onComplete(false)
+                }
+            }
+        } else {
+            val current = (_localProfile.value as? DataState.Success)?.data
+                ?: UserProfileRecord(id = "main", userId = userId, displayName = userDisplayName)
+            val updated = current.copy(
+                displayName = cleanName,
+                email = cleanEmail,
+                photoUrl = photoUrl ?: current.photoUrl,
+                phone = cleanPhone,
+                location = cleanLocation,
+                bio = cleanBio
+            )
+            _localProfile.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveProfile(updated) }
+            _toastMessage.value = "Profile updated."
+            onComplete(true)
+        }
+    }
+
     fun addNote(title: String, body: String) {
         val repo = repository
         if (repo != null) {
@@ -309,6 +358,26 @@ class MainViewModel(
             _localNotes.value = DataState.Success(updated)
             viewModelScope.launch(Dispatchers.IO) { localStore?.saveNotes(updated) }
             _toastMessage.value = "Note saved."
+        }
+    }
+
+    fun updateNote(id: String, title: String, body: String) {
+        val cleanTitle = title.trim().ifBlank { "Untitled Note" }
+        val cleanBody = body.trim()
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch {
+                repo.updateNote(id, cleanTitle, cleanBody)
+                    .onSuccess { _toastMessage.value = "Note updated." }
+                    .onFailure { _toastMessage.value = it.message ?: "Failed to update note." }
+            }
+        } else {
+            val updated = localList(_localNotes).map {
+                if (it.id == id) it.copy(title = cleanTitle, body = cleanBody) else it
+            }
+            _localNotes.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveNotes(updated) }
+            _toastMessage.value = "Note updated."
         }
     }
 
@@ -336,20 +405,87 @@ class MainViewModel(
         }
     }
 
-    fun addTodo(title: String, priority: String) {
+    fun addTodo(
+        title: String,
+        priority: String,
+        dueDate: String = "",
+        category: String = "General",
+        notes: String = "",
+        subtasksJson: String = ""
+    ) {
         val repo = repository
         if (repo != null) {
-            viewModelScope.launch { repo.addTodo(title, priority) }
+            viewModelScope.launch {
+                repo.addTodo(title, priority, dueDate, category, notes, subtasksJson)
+                    .onSuccess { _toastMessage.value = "Task added." }
+                    .onFailure { _toastMessage.value = it.message ?: "Failed to add task." }
+            }
         } else {
             val todo = TodoItemRecord(
                 id = UUID.randomUUID().toString(),
                 userId = userId,
-                title = title,
-                priority = priority
+                title = title.trim(),
+                priority = priority,
+                dueDate = dueDate.trim(),
+                category = category.trim().ifBlank { "General" },
+                notes = notes.trim(),
+                subtasksJson = subtasksJson
             )
             val updated = listOf(todo) + localList(_localTodos)
             _localTodos.value = DataState.Success(updated)
             viewModelScope.launch(Dispatchers.IO) { localStore?.saveTodos(updated) }
+            _toastMessage.value = "Task added."
+        }
+    }
+
+    fun updateTodo(
+        id: String,
+        title: String,
+        priority: String,
+        dueDate: String,
+        category: String,
+        notes: String,
+        subtasksJson: String = ""
+    ) {
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch {
+                repo.updateTodo(id, title, priority, dueDate, category, notes, subtasksJson)
+                    .onSuccess { _toastMessage.value = "Task updated." }
+                    .onFailure { _toastMessage.value = it.message ?: "Failed to update task." }
+            }
+        } else {
+            val updated = localList(_localTodos).map {
+                if (it.id == id) it.copy(
+                    title = title.trim(),
+                    priority = priority,
+                    dueDate = dueDate.trim(),
+                    category = category.trim().ifBlank { "General" },
+                    notes = notes.trim(),
+                    subtasksJson = subtasksJson
+                ) else it
+            }
+            _localTodos.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveTodos(updated) }
+            _toastMessage.value = "Task updated."
+        }
+    }
+
+    fun clearCompletedTodos() {
+        val completedIds = localList(todosState).filter { it.completed }.map { it.id }
+        if (completedIds.isEmpty()) return
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch {
+                repo.clearCompletedTodos(completedIds)
+                    .onSuccess { _toastMessage.value = "Cleared ${completedIds.size} completed task(s)." }
+                    .onFailure { _toastMessage.value = it.message ?: "Failed to clear tasks." }
+            }
+        } else {
+            val updated = localList(_localTodos).filterNot { it.completed }
+            _localTodos.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveTodos(updated) }
+            _toastMessage.value = "Cleared ${completedIds.size} completed task(s)."
         }
     }
 
@@ -383,11 +519,29 @@ class MainViewModel(
             val habit = HabitRecord(
                 id = UUID.randomUUID().toString(),
                 userId = userId,
-                name = name
+                name = name.trim()
             )
             val updated = listOf(habit) + localList(_localHabits)
             _localHabits.value = DataState.Success(updated)
             viewModelScope.launch(Dispatchers.IO) { localStore?.saveHabits(updated) }
+        }
+    }
+
+    fun updateHabitName(id: String, name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty()) return
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch {
+                repo.updateHabitName(id, clean)
+                    .onSuccess { _toastMessage.value = "Habit updated." }
+                    .onFailure { _toastMessage.value = it.message ?: "Failed to update habit." }
+            }
+        } else {
+            val updated = localList(_localHabits).map { if (it.id == id) it.copy(name = clean) else it }
+            _localHabits.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveHabits(updated) }
+            _toastMessage.value = "Habit updated."
         }
     }
 
@@ -406,6 +560,24 @@ class MainViewModel(
             _localHabits.value = DataState.Success(updated)
             viewModelScope.launch(Dispatchers.IO) { localStore?.saveHabits(updated) }
             _toastMessage.value = "Checked in: ${habit.name}!"
+        }
+    }
+
+    fun undoHabitCheckIn(habit: HabitRecord) {
+        val today = currentDateKey()
+        if (habit.lastCompletedDate != today) return
+        val repo = repository
+        if (repo != null) {
+            viewModelScope.launch { repo.undoHabitCheckIn(habit).onSuccess { _toastMessage.value = "Check-in undone." } }
+        } else {
+            val updated = localList(_localHabits).map {
+                if (it.id == habit.id) {
+                    it.copy(streakDays = (it.streakDays - 1L).coerceAtLeast(0L), lastCompletedDate = null)
+                } else it
+            }
+            _localHabits.value = DataState.Success(updated)
+            viewModelScope.launch(Dispatchers.IO) { localStore?.saveHabits(updated) }
+            _toastMessage.value = "Check-in undone."
         }
     }
 

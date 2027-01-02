@@ -63,11 +63,13 @@ import com.example.firebase.sendToolVersePasswordReset
 import com.example.firebase.signOutFromToolVerse
 import com.example.registry.ToolDefinition
 import com.example.ui.components.ToolVerseLogoMark
+import com.example.ui.components.resolveEffectivePhotoUrl
 import com.example.ui.screens.AccountScreen
 import com.example.ui.screens.AdminScreen
 import com.example.ui.screens.AiStudioScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BillingScreen
+import com.example.ui.screens.EditProfileScreen
 import com.example.ui.screens.ExploreScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LegalScreen
@@ -94,7 +96,7 @@ private enum class TopTab(val label: String, val icon: ImageVector) {
 }
 
 private enum class OverlayPage {
-    NONE, NOTIFICATIONS, BILLING, ADMIN, LEGAL
+    NONE, NOTIFICATIONS, BILLING, ADMIN, LEGAL, EDIT_PROFILE
 }
 
 class MainActivity : ComponentActivity() {
@@ -380,6 +382,9 @@ private fun ToolVerseAppShell(
     val imageState by aiVm.imageState.collectAsStateWithLifecycle()
 
     val profile = (profileState as? DataState.Success)?.data
+    val effectiveDisplayName = profile?.displayName?.takeIf { it.isNotBlank() } ?: mainVm.userDisplayName
+    val effectiveEmail = profile?.email?.takeIf { it.isNotBlank() } ?: mainVm.userEmail
+    val effectivePhotoUrl = resolveEffectivePhotoUrl(profile?.photoUrl, mainVm.userPhotoUrl)
     val isAdFree = remember(profile) {
         profile?.adsRemoved == true ||
             (profile?.planTier?.uppercase() in setOf("PRO", "BUSINESS"))
@@ -409,6 +414,7 @@ private fun ToolVerseAppShell(
     val habits = (habitsState as? DataState.Success)?.data.orEmpty()
 
     var currentTab by remember { mutableIntStateOf(0) }
+    var productivityInitialTab by remember { mutableIntStateOf(1) }
     var exploreCategoryId by remember { mutableStateOf<String?>(null) }
     var activeTool by remember { mutableStateOf<ToolDefinition?>(null) }
     var overlayPage by remember { mutableStateOf(OverlayPage.NONE) }
@@ -453,7 +459,11 @@ private fun ToolVerseAppShell(
                     onBack = { activeTool = null },
                     onToggleFavorite = mainVm::toggleFavorite,
                     onOpenTool = ::openTool,
-                    onOpenProductivity = { activeTool = null; currentTab = TopTab.TASKS.ordinal },
+                    onOpenProductivity = { targetTab ->
+                        activeTool = null
+                        productivityInitialTab = targetTab
+                        currentTab = TopTab.TASKS.ordinal
+                    },
                     onRunAiTool = aiVm::runToolPrompt,
                     onResetAiTool = aiVm::resetToolAi,
                     onSaveReport = { title, summary, payload ->
@@ -480,6 +490,19 @@ private fun ToolVerseAppShell(
                 onBack = { overlayPage = OverlayPage.NONE }
             )
             overlayPage == OverlayPage.LEGAL -> LegalScreen(onBack = { overlayPage = OverlayPage.NONE })
+            overlayPage == OverlayPage.EDIT_PROFILE -> EditProfileScreen(
+                initialDisplayName = effectiveDisplayName,
+                initialEmail = effectiveEmail,
+                initialPhotoUrl = effectivePhotoUrl,
+                initialPhone = profile?.phone.orEmpty(),
+                initialLocation = profile?.location.orEmpty(),
+                initialBio = profile?.bio.orEmpty(),
+                isGuestMode = mainVm.isGuestMode,
+                onBack = { overlayPage = OverlayPage.NONE },
+                onSave = { name, email, photo, phone, location, bio, onComplete ->
+                    mainVm.updateProfileDetails(name, email, photo, phone, location, bio, onComplete)
+                }
+            )
             else -> {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val useRail = maxWidth >= 600.dp
@@ -560,8 +583,8 @@ private fun ToolVerseAppShell(
                             Box(modifier = Modifier.weight(1f).fillMaxSize()) {
                                 when (TopTab.entries[currentTab]) {
                                     TopTab.HOME -> HomeScreen(
-                                        userDisplayName = mainVm.userDisplayName,
-                                        userPhotoUrl = mainVm.userPhotoUrl,
+                                        userDisplayName = effectiveDisplayName,
+                                        userPhotoUrl = effectivePhotoUrl,
                                         isDarkMode = isDarkMode,
                                         unreadNotifications = unreadCount,
                                         favoriteIds = favoriteIds,
@@ -592,6 +615,7 @@ private fun ToolVerseAppShell(
                                         favoriteIds = favoriteIds,
                                         onSelectPersona = aiVm::selectPersona,
                                         onSendMessage = aiVm::sendChatMessage,
+                                        onRetryChat = aiVm::retryLastChat,
                                         onClearChat = aiVm::clearChat,
                                         onGenerateImage = aiVm::generateImage,
                                         onOpenTool = ::openTool,
@@ -604,20 +628,27 @@ private fun ToolVerseAppShell(
                                         habits = habits,
                                         savedReports = reports,
                                         onAddNote = mainVm::addNote,
+                                        onUpdateNote = mainVm::updateNote,
                                         onToggleNotePin = mainVm::toggleNotePin,
                                         onDeleteNote = mainVm::deleteNote,
                                         onAddTodo = mainVm::addTodo,
                                         onToggleTodo = mainVm::toggleTodo,
+                                        onUpdateTodo = mainVm::updateTodo,
                                         onDeleteTodo = mainVm::deleteTodo,
+                                        onClearCompletedTodos = mainVm::clearCompletedTodos,
                                         onAddHabit = mainVm::addHabit,
+                                        onUpdateHabitName = mainVm::updateHabitName,
                                         onCheckInHabit = mainVm::checkInHabit,
+                                        onUndoHabitCheckIn = mainVm::undoHabitCheckIn,
                                         onDeleteHabit = mainVm::deleteHabit,
-                                        onDeleteReport = mainVm::deleteReport
+                                        onDeleteReport = mainVm::deleteReport,
+                                        initialTab = productivityInitialTab,
+                                        onToast = mainVm::showMessage
                                     )
                                     TopTab.ACCOUNT -> AccountScreen(
-                                        displayName = mainVm.userDisplayName,
-                                        email = mainVm.userEmail,
-                                        photoUrl = mainVm.userPhotoUrl,
+                                        displayName = effectiveDisplayName,
+                                        email = effectiveEmail,
+                                        photoUrl = effectivePhotoUrl,
                                         profile = profile,
                                         isDarkMode = isDarkMode,
                                         favoriteCount = favoriteIds.size,
@@ -627,6 +658,7 @@ private fun ToolVerseAppShell(
                                         onOpenBilling = { overlayPage = OverlayPage.BILLING },
                                         onOpenAdmin = { overlayPage = OverlayPage.ADMIN },
                                         onOpenLegal = { overlayPage = OverlayPage.LEGAL },
+                                        onOpenEditProfile = { overlayPage = OverlayPage.EDIT_PROFILE },
                                         onSubmitFeedback = mainVm::submitFeedback,
                                         onSignOut = onSignOut,
                                         isGuestMode = mainVm.isGuestMode,

@@ -72,12 +72,19 @@ import com.example.engine.MediaProcessingEngine
 import com.example.engine.PdfAndImageStudioEngine
 import com.example.engine.QrCodeEngine
 import com.example.engine.TextDevSecurityEngine
+import com.example.firebase.AiClientHelper
 import com.example.registry.ToolDefinition
+import com.example.ui.components.AnalyticsCard
+import com.example.ui.components.BarMetricItem
 import com.example.ui.components.GradientPrimaryButton
+import com.example.ui.components.HorizontalProgressBars
+import com.example.ui.components.SpectrumMeterBar
 import com.example.ui.components.copyToClipboard
 import com.example.ui.components.shareTextContent
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.TvError
 import com.example.ui.theme.TvPrimary
+import com.example.ui.theme.TvSecondary
 import com.example.ui.theme.TvSuccess
 import com.example.ui.theme.TvWarning
 import com.example.viewmodel.AiTextUiState
@@ -134,7 +141,14 @@ fun PdfCompressorWorkspace(onToast: (String) -> Unit) {
             Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Compressed ${r.pageCount} page(s)", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
-                    Text("${MediaProcessingEngine.formatBytes(r.originalBytes)} → ${MediaProcessingEngine.formatBytes(r.compressedBytes)} ($savedPct% change)", style = MaterialTheme.typography.bodyMedium)
+                    val maxB = maxOf(r.originalBytes, r.compressedBytes, 1L).toDouble()
+                    HorizontalProgressBars(
+                        items = listOf(
+                            BarMetricItem("Original PDF", r.originalBytes.toDouble(), MediaProcessingEngine.formatBytes(r.originalBytes), TvSecondary, maxB),
+                            BarMetricItem("Compressed PDF", r.compressedBytes.toDouble(), MediaProcessingEngine.formatBytes(r.compressedBytes), if (savedPct >= 0) TvSuccess else TvWarning, maxB)
+                        )
+                    )
+                    Text("${MediaProcessingEngine.formatBytes(r.originalBytes)} → ${MediaProcessingEngine.formatBytes(r.compressedBytes)} ($savedPct% saved)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     r.previewBitmap?.let { bmp ->
                         Image(bitmap = bmp.asImageBitmap(), contentDescription = "First page preview", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().height(180.dp).clip(RoundedCornerShape(12.dp)))
                     }
@@ -539,6 +553,24 @@ fun TextProcessorWorkspace(onToast: (String) -> Unit) {
             item { FilterChip(selected = false, onClick = { text = TextDevSecurityEngine.cleanWhitespace(text) }, label = { Text("Clean Spaces") }) }
             item { FilterChip(selected = false, onClick = { text = TextDevSecurityEngine.generateLoremIpsum(3) }, label = { Text("Lorem Ipsum") }) }
         }
+        val letters = text.count { it.isLetter() }
+        val digits = text.count { it.isDigit() }
+        val spaces = text.count { it.isWhitespace() }
+        val punct = (text.length - letters - digits - spaces).coerceAtLeast(0)
+        if (text.isNotEmpty()) {
+            AnalyticsCard("Text Composition", "${text.length} total characters") {
+                val maxC = maxOf(letters, digits, spaces, punct, 1).toDouble()
+                HorizontalProgressBars(
+                    items = listOf(
+                        BarMetricItem("Letters", letters.toDouble(), "$letters", TvPrimary, maxC),
+                        BarMetricItem("Spaces", spaces.toDouble(), "$spaces", TvSecondary, maxC),
+                        BarMetricItem("Digits", digits.toDouble(), "$digits", TvSuccess, maxC),
+                        BarMetricItem("Punctuation", punct.toDouble(), "$punct", TvWarning, maxC)
+                    ),
+                    barHeight = 8.dp
+                )
+            }
+        }
         Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
             Column(modifier = Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 stats.forEach { (k, v) ->
@@ -567,10 +599,22 @@ fun SecurityGeneratorWorkspace(onToast: (String) -> Unit) {
     val strength = remember(password) { TextDevSecurityEngine.passwordStrength(password) }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val entropyBits = remember(strength.headlineValue) {
+            Regex("\\((\\d+)\\s*bits\\)").find(strength.headlineValue)?.groupValues?.getOrNull(1)?.toFloatOrNull() ?: 0f
+        }
         Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))) {
-            Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(modifier = Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(password, style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMonoFamily), color = MaterialTheme.colorScheme.primary)
                 Text("${strength.headlineLabel}: ${strength.headlineValue}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                SpectrumMeterBar(
+                    fraction = (entropyBits / 110f).coerceIn(0f, 1f),
+                    segments = listOf(
+                        "Weak" to TvError,
+                        "Fair" to TvWarning,
+                        "Strong" to TvSecondary,
+                        "Max" to TvSuccess
+                    )
+                )
             }
         }
         Text("Length: ${len.toInt()} characters", style = MaterialTheme.typography.labelLarge)
@@ -668,32 +712,50 @@ fun AiToolRunnerWorkspace(
     onToast: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val profile = remember(tool.id) { AiClientHelper.profileForTool(tool.name, tool.description) }
     var prompt by remember(tool.id) { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        if (profile.samples.isNotEmpty()) {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(profile.samples, key = { it.first }) { (label, sampleText) ->
+                    FilterChip(
+                        selected = prompt == sampleText,
+                        onClick = { prompt = sampleText },
+                        label = { Text("Try: $label") }
+                    )
+                }
+            }
+        }
         OutlinedTextField(
             value = prompt,
             onValueChange = { prompt = it },
-            label = { Text("Enter text or prompt for ${tool.name}") },
+            label = { Text(profile.inputLabel) },
+            placeholder = { Text(profile.placeholder) },
+            supportingText = { Text("${prompt.length} characters") },
             minLines = 4,
-            maxLines = 8,
+            maxLines = 10,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth().testTag("ai_tool_input")
         )
         GradientPrimaryButton(
-            text = "Run with Gemini AI",
+            text = when (aiState) {
+                AiTextUiState.Loading -> "Thinking..."
+                is AiTextUiState.Streaming -> "Streaming response..."
+                else -> "Run with Gemini AI"
+            },
             leadingIcon = Icons.Outlined.AutoAwesome,
-            enabled = aiState !is AiTextUiState.Loading && aiState !is AiTextUiState.Streaming,
+            enabled = prompt.isNotBlank() && aiState !is AiTextUiState.Loading && aiState !is AiTextUiState.Streaming,
             isLoading = aiState is AiTextUiState.Loading,
-            onClick = { onRunPrompt(tool.name, "Task: ${tool.description}", prompt) },
+            onClick = { onRunPrompt(tool.name, profile.systemPrompt, prompt.trim()) },
             modifier = Modifier.fillMaxWidth().testTag("ai_tool_run_btn")
         )
         when (aiState) {
             AiTextUiState.Idle -> {}
-            AiTextUiState.Loading -> Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, modifier = Modifier.fillMaxWidth()) {
+            AiTextUiState.Loading -> Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth()) {
                 Row(modifier = Modifier.padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(12.dp))
-                    Text("Generating response...")
+                    Text("Generating response with Gemini AI...")
                 }
             }
             is AiTextUiState.Streaming -> Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f))) {
@@ -703,15 +765,45 @@ fun AiToolRunnerWorkspace(
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(aiState.text, style = MaterialTheme.typography.bodyMedium)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { copyToClipboard(context, tool.name, aiState.text); onToast("Copied AI output") }, modifier = Modifier.weight(1f).height(48.dp)) {
-                            Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)); Text("Copy")
+                        OutlinedButton(
+                            onClick = { copyToClipboard(context, tool.name, aiState.text); onToast("Copied AI output") },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Copy")
                         }
-                        Button(onClick = { onSaveReport(tool.name, aiState.text.take(120), aiState.text) }, modifier = Modifier.weight(1f).height(48.dp)) { Text("Save") }
+                        OutlinedButton(
+                            onClick = { shareTextContent(context, tool.name, aiState.text) },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Share")
+                        }
+                        Button(
+                            onClick = { onSaveReport(tool.name, aiState.text.take(120), aiState.text) },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) { Text("Save") }
                     }
                 }
             }
             is AiTextUiState.Error -> Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
-                Text(aiState.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(14.dp))
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(aiState.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                    OutlinedButton(
+                        onClick = { if (prompt.isNotBlank()) onRunPrompt(tool.name, profile.systemPrompt, prompt.trim()) },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.height(48.dp).testTag("ai_tool_retry_btn")
+                    ) {
+                        Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Retry")
+                    }
+                }
             }
         }
     }

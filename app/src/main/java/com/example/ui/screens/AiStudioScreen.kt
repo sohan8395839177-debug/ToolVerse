@@ -25,9 +25,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,17 +37,20 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,9 +69,9 @@ import com.example.engine.MediaProcessingEngine
 import com.example.registry.ToolAvailability
 import com.example.registry.ToolDefinition
 import com.example.registry.ToolRegistry
-import androidx.compose.ui.draw.shadow
 import com.example.ui.components.GradientPrimaryButton
 import com.example.ui.components.ToolListRow
+import com.example.ui.components.copyToClipboard
 import com.example.ui.theme.TvGradients
 import com.example.ui.theme.TvPrimary
 import com.example.ui.theme.TvSecondary
@@ -75,6 +80,9 @@ import com.example.viewmodel.AiImageSizeOption
 import com.example.viewmodel.AiImageUiState
 import com.example.viewmodel.AiPersona
 import com.example.viewmodel.ChatMessage
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 
 @Composable
@@ -88,6 +96,7 @@ fun AiStudioScreen(
     onSelectPersona: (AiPersona) -> Unit,
     onSendMessage: (String) -> Unit,
     onClearChat: () -> Unit,
+    onRetryChat: () -> Unit,
     onGenerateImage: (String, AiImageSizeOption, AiAspectOption) -> Unit,
     onOpenTool: (ToolDefinition) -> Unit,
     onToggleFavorite: (ToolDefinition) -> Unit,
@@ -127,17 +136,35 @@ fun AiStudioScreen(
                     )
             )
             Row(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 18.dp),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 18.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("AI Studio", style = MaterialTheme.typography.headlineSmall, color = Color.White, fontWeight = FontWeight.Bold)
-                    Text("Powered by Gemini via Firebase AI Logic", style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.88f))
+                    Text(
+                        "AI Studio",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        "Powered by Gemini via Firebase AI Logic",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.88f)
+                    )
                 }
                 if (activeTab == 0) {
-                    IconButton(onClick = onClearChat, modifier = Modifier.testTag("ai_clear_chat_btn")) {
-                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "Clear conversation", tint = Color.White)
+                    IconButton(
+                        onClick = onClearChat,
+                        modifier = Modifier.testTag("ai_clear_chat_btn")
+                    ) {
+                        Icon(
+                            Icons.Outlined.DeleteOutline,
+                            contentDescription = "Clear conversation",
+                            tint = Color.White
+                        )
                     }
                 }
             }
@@ -155,7 +182,16 @@ fun AiStudioScreen(
         }
 
         when (activeTab) {
-            0 -> AiAssistantTab(selectedPersona, chatMessages, isChatBusy, chatError, onSelectPersona, onSendMessage)
+            0 -> AiAssistantTab(
+                selectedPersona = selectedPersona,
+                chatMessages = chatMessages,
+                isChatBusy = isChatBusy,
+                chatError = chatError,
+                onSelectPersona = onSelectPersona,
+                onSendMessage = onSendMessage,
+                onRetryChat = onRetryChat,
+                onToast = onToast
+            )
             1 -> AiImageStudioTab(imageState, onGenerateImage, onToast)
             else -> AiToolsDirectoryTab(favoriteIds, onOpenTool, onToggleFavorite)
         }
@@ -169,12 +205,40 @@ private fun AiAssistantTab(
     isChatBusy: Boolean,
     chatError: String?,
     onSelectPersona: (AiPersona) -> Unit,
-    onSendMessage: (String) -> Unit
+    onSendMessage: (String) -> Unit,
+    onRetryChat: () -> Unit,
+    onToast: (String) -> Unit
 ) {
+    val context = LocalContext.current
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
     LaunchedEffect(chatMessages.size, chatMessages.lastOrNull()?.text?.length) {
         if (chatMessages.isNotEmpty()) listState.animateScrollToItem(chatMessages.lastIndex)
+    }
+
+    val starterPrompts = remember(selectedPersona) {
+        when (selectedPersona) {
+            AiPersona.COPILOT -> listOf(
+                "Plan my week in 5 priorities",
+                "Summarize pros & cons of remote work",
+                "Draft a polite project update email"
+            )
+            AiPersona.FINANCE -> listOf(
+                "Explain 2025 US federal tax brackets",
+                "Compare 15-yr vs 30-yr mortgage",
+                "How does a 50/30/20 budget work?"
+            )
+            AiPersona.DEVELOPER -> listOf(
+                "Write SQL for top 5 customers",
+                "Regex for 10-digit phone number",
+                "Explain Kotlin StateFlow vs SharedFlow"
+            )
+            AiPersona.WRITER -> listOf(
+                "Rewrite bio to sound crisp",
+                "Write 5 catchy blog headlines",
+                "Draft a short LinkedIn launch post"
+            )
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -194,7 +258,9 @@ private fun AiAssistantTab(
 
         LazyColumn(
             state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -227,7 +293,11 @@ private fun AiAssistantTab(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(16.dp))
                                         Spacer(Modifier.width(8.dp))
-                                        Text("Thinking...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        Text(
+                                            "Thinking...",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
                                     }
                                 } else {
                                     Text(
@@ -235,7 +305,45 @@ private fun AiAssistantTab(
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = if (msg.isUser) Color.White else MaterialTheme.colorScheme.onSurface
                                     )
+                                    if (!msg.isUser && !msg.isStreaming && msg.text.isNotBlank() && !msg.id.startsWith("welcome")) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.End
+                                        ) {
+                                            IconButton(
+                                                onClick = {
+                                                    copyToClipboard(context, "AI Reply", msg.text)
+                                                    onToast("Copied reply")
+                                                }
+                                            ) {
+                                                Icon(
+                                                    Icons.Outlined.ContentCopy,
+                                                    contentDescription = "Copy reply",
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                    }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+            if (chatMessages.size <= 1) {
+                item {
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(top = 4.dp)
+                    ) {
+                        items(starterPrompts) { suggestion ->
+                            OutlinedButton(
+                                onClick = { onSendMessage(suggestion) },
+                                enabled = !isChatBusy,
+                                shape = RoundedCornerShape(14.dp)
+                            ) {
+                                Text(suggestion, style = MaterialTheme.typography.labelMedium, maxLines = 1)
                             }
                         }
                     }
@@ -248,7 +356,18 @@ private fun AiAssistantTab(
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text(chatError, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(12.dp))
+                        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                chatError,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            TextButton(onClick = onRetryChat, enabled = !isChatBusy) {
+                                Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Retry Last Message")
+                            }
+                        }
                     }
                 }
             }
@@ -270,21 +389,35 @@ private fun AiAssistantTab(
                     placeholder = { Text("Ask ${selectedPersona.label}...") },
                     maxLines = 4,
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.weight(1f).testTag("ai_chat_input")
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("ai_chat_input")
                 )
                 Spacer(Modifier.width(8.dp))
                 Button(
                     onClick = {
                         val toSend = input.trim()
-                        if (toSend.isNotEmpty()) { onSendMessage(toSend); input = "" }
+                        if (toSend.isNotEmpty()) {
+                            onSendMessage(toSend)
+                            input = ""
+                        }
                     },
                     enabled = !isChatBusy && input.isNotBlank(),
                     shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    ),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
-                    modifier = Modifier.size(50.dp).testTag("ai_send_btn")
+                    modifier = Modifier
+                        .size(50.dp)
+                        .testTag("ai_send_btn")
                 ) {
-                    Icon(Icons.AutoMirrored.Outlined.Send, contentDescription = "Send", modifier = Modifier.size(20.dp))
+                    Icon(
+                        Icons.AutoMirrored.Outlined.Send,
+                        contentDescription = "Send",
+                        modifier = Modifier.size(20.dp)
+                    )
                 }
             }
         }
@@ -298,9 +431,18 @@ private fun AiImageStudioTab(
     onToast: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var prompt by remember { mutableStateOf("") }
     var selectedSize by remember { mutableStateOf(AiImageSizeOption.SIZE_1K) }
     var selectedAspect by remember { mutableStateOf(AiAspectOption.SQUARE) }
+
+    val sampleIdeas = remember {
+        listOf(
+            "3D Glass Cube" to "Minimalist purple glass cube floating over soft morning clouds, studio lighting",
+            "App Hero" to "Clean futuristic workspace desk with glowing blue hologram cards, isometric 3D render",
+            "Nature" to "Serene mountain lake at sunrise with pastel reflections, ultra crisp photography"
+        )
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -316,12 +458,29 @@ private fun AiImageStudioTab(
                 minLines = 3,
                 maxLines = 5,
                 shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().testTag("ai_image_prompt")
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("ai_image_prompt")
             )
         }
         item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(sampleIdeas) { (label, idea) ->
+                    FilterChip(
+                        selected = false,
+                        onClick = { prompt = idea },
+                        label = { Text(label) }
+                    )
+                }
+            }
+        }
+        item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Resolution & Aspect Ratio", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "Resolution & Aspect Ratio",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AiImageSizeOption.entries.forEach { size ->
                         FilterChip(
@@ -349,32 +508,66 @@ private fun AiImageStudioTab(
                 enabled = imageState !is AiImageUiState.Loading,
                 isLoading = imageState is AiImageUiState.Loading,
                 onClick = { onGenerateImage(prompt, selectedSize, selectedAspect) },
-                modifier = Modifier.fillMaxWidth().testTag("ai_generate_image_btn")
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("ai_generate_image_btn")
             )
         }
         item {
             when (imageState) {
                 AiImageUiState.Idle -> Surface(
-                    modifier = Modifier.fillMaxWidth().height(200.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(200.dp),
                     shape = RoundedCornerShape(18.dp),
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-                        Icon(Icons.Outlined.Image, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(40.dp))
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            Icons.Outlined.Image,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(40.dp)
+                        )
                         Spacer(Modifier.height(8.dp))
-                        Text("Your generated image will appear here", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            "Your generated image will appear here",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
                 AiImageUiState.Loading -> Surface(
-                    modifier = Modifier.fillMaxWidth().height(220.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(220.dp),
                     shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                        modifier = Modifier.padding(16.dp)
+                    ) {
                         CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                         Spacer(Modifier.height(12.dp))
-                        Text("Creating with Gemini Image Studio...", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(
+                            "Creating with Gemini Image Studio...",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "This usually takes 30–60 seconds.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
                 is AiImageUiState.Error -> Surface(
@@ -382,7 +575,21 @@ private fun AiImageStudioTab(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.errorContainer
                 ) {
-                    Text(imageState.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.padding(16.dp))
+                    Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            imageState.message,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                        OutlinedButton(
+                            onClick = { onGenerateImage(prompt, selectedSize, selectedAspect) },
+                            shape = RoundedCornerShape(12.dp)
+                        ) {
+                            Icon(Icons.Outlined.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Retry")
+                        }
+                    }
                 }
                 is AiImageUiState.Success -> {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -390,19 +597,31 @@ private fun AiImageStudioTab(
                             bitmap = imageState.bitmap.asImageBitmap(),
                             contentDescription = imageState.prompt,
                             contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(18.dp))
                         )
                         Button(
                             onClick = {
-                                val bos = ByteArrayOutputStream()
-                                imageState.bitmap.compress(Bitmap.CompressFormat.PNG, 100, bos)
-                                MediaProcessingEngine.saveImageToGallery(
-                                    context, bos.toByteArray(),
-                                    "ToolVerse_AI_${System.currentTimeMillis()}.png", "image/png"
-                                ).onSuccess { onToast(it) }.onFailure { onToast(it.message ?: "Failed to save image.") }
+                                scope.launch {
+                                    val result = withContext(Dispatchers.IO) {
+                                        val bos = ByteArrayOutputStream()
+                                        imageState.bitmap.compress(Bitmap.CompressFormat.PNG, 100, bos)
+                                        MediaProcessingEngine.saveImageToGallery(
+                                            context,
+                                            bos.toByteArray(),
+                                            "ToolVerse_AI_${System.currentTimeMillis()}.png",
+                                            "image/png"
+                                        )
+                                    }
+                                    result.onSuccess { onToast(it) }
+                                        .onFailure { onToast(it.message ?: "Failed to save image.") }
+                                }
                             },
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth().height(48.dp)
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
                         ) {
                             Icon(Icons.Outlined.Download, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))

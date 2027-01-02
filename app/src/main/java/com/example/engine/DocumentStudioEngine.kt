@@ -476,13 +476,21 @@ $slideOverrides
         pdfUri: Uri,
         asCsvTable: Boolean,
         maxPages: Int = 4
-    ): Result<String> = runCatching {
+    ): Result<String> {
         val pageBitmaps = mutableListOf<Bitmap>()
-        val tmp = copyUriToTemp(context, pdfUri, "pdf")
+        val tmp = try {
+            copyUriToTemp(context, pdfUri, "pdf")
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return Result.failure(e)
+        }
         try {
             ParcelFileDescriptor.open(tmp, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
                 PdfRenderer(pfd).use { renderer ->
-                    require(renderer.pageCount > 0) { "PDF has no pages." }
+                    if (renderer.pageCount <= 0) {
+                        return Result.failure(IllegalArgumentException("PDF has no pages."))
+                    }
                     for (i in 0 until renderer.pageCount.coerceAtMost(maxPages)) {
                         renderer.openPage(i).use { page ->
                             val maxDim = 1200f
@@ -498,6 +506,12 @@ $slideOverrides
                     }
                 }
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            pageBitmaps.forEach { it.recycle() }
+            throw e
+        } catch (e: Exception) {
+            pageBitmaps.forEach { it.recycle() }
+            return Result.failure(e)
         } finally { tmp.delete() }
 
         val instruction = if (asCsvTable) {
@@ -505,19 +519,19 @@ $slideOverrides
         } else {
             "Perform accurate OCR and transcribe all readable text from these PDF pages preserving paragraphs, headings, and bullet structure. Do not add commentary."
         }
-        try {
-            val model = Firebase.ai.generativeModel(
-                modelName = "gemini-4-hydrogen",
-                generationConfig = generationConfig { thinkingConfig = thinkingConfig { thinkingLevel = ThinkingLevel.LOW } }
-            )
+        return try {
             val inputContent = content("user") {
                 pageBitmaps.forEach { image(it) }
                 text(instruction)
             }
-            val response = model.generateContent(inputContent)
-            val txt = response.text.orEmpty().trim()
-            if (txt.isEmpty()) throw IllegalStateException("No readable text returned.")
-            txt
+            val raw = com.example.firebase.AiClientHelper.streamMultimodalWithFallback(inputContent)
+            val txt = com.example.firebase.AiClientHelper.stripFileCodeFence(raw)
+            if (txt.isEmpty()) Result.failure(IllegalStateException("No readable text returned from the PDF pages."))
+            else Result.success(txt)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(IllegalStateException(com.example.firebase.AiClientHelper.formatAiError(e), e))
         } finally {
             pageBitmaps.forEach { it.recycle() }
         }

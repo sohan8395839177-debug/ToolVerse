@@ -1,7 +1,6 @@
 package com.example.ui.workspaces
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,12 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -58,23 +52,32 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.example.engine.FilingStatus
 import com.example.engine.FinancialEngine
-import com.example.engine.GenericCalcResult
 import com.example.engine.HealthAndUnitEngine
 import com.example.engine.ScientificParser
-import com.example.engine.TextDevSecurityEngine
 import com.example.engine.UsTaxEngine
-import com.example.registry.ToolDefinition
+import com.example.ui.components.AnalyticsCard
+import com.example.ui.components.AreaLineChart
+import com.example.ui.components.BarMetricItem
+import com.example.ui.components.ChartSlice
+import com.example.ui.components.DonutBreakdownChart
 import com.example.ui.components.GradientPrimaryButton
+import com.example.ui.components.HorizontalProgressBars
+import com.example.ui.components.KpiMetricTile
+import com.example.ui.components.SpectrumMeterBar
+import com.example.ui.components.StackedBarPoint
+import com.example.ui.components.StackedBarTrendChart
+import com.example.ui.components.compactFormatNumber
 import com.example.ui.components.copyToClipboard
 import com.example.ui.components.shareTextContent
 import com.example.ui.theme.JetBrainsMonoFamily
+import com.example.ui.theme.TvError
 import com.example.ui.theme.TvGradients
 import com.example.ui.theme.TvPrimary
 import com.example.ui.theme.TvSecondary
 import com.example.ui.theme.TvSuccess
 import com.example.ui.theme.TvWarning
-import androidx.compose.ui.draw.shadow
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @Composable
 fun ResultCard(
@@ -195,7 +198,8 @@ fun ScientificCalculatorWorkspace(
             Spacer(Modifier.weight(1f))
             OutlinedButton(
                 onClick = { onSaveReport("Scientific Calc", "$expr = $output", history.joinToString("\n").ifBlank { "$expr = $output" }) },
-                shape = RoundedCornerShape(10.dp)
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.height(48.dp)
             ) { Text("Save") }
         }
         Surface(
@@ -326,6 +330,81 @@ fun MortgageCalculatorWorkspace(
             onSaveReport = onSaveReport,
             onToast = onToast
         )
+
+        if (res.totalMonthlyPayment > 0.0) {
+            AnalyticsCard(
+                title = "Monthly Payment Breakdown",
+                subtitle = "Principal & interest vs taxes, insurance, PMI & HOA"
+            ) {
+                DonutBreakdownChart(
+                    slices = listOf(
+                        ChartSlice("P&I", res.monthlyPrincipalAndInterest, TvPrimary, compactFormatNumber(res.monthlyPrincipalAndInterest)),
+                        ChartSlice("Property Tax", res.monthlyPropertyTax, TvSecondary, compactFormatNumber(res.monthlyPropertyTax)),
+                        ChartSlice("Insurance", res.monthlyInsurance, TvSuccess, compactFormatNumber(res.monthlyInsurance)),
+                        ChartSlice("PMI", res.monthlyPmi, TvWarning, compactFormatNumber(res.monthlyPmi)),
+                        ChartSlice("HOA", res.monthlyHoa, TvError, compactFormatNumber(res.monthlyHoa))
+                    ),
+                    centerValue = compactFormatNumber(res.totalMonthlyPayment),
+                    centerLabel = "per month"
+                )
+            }
+        }
+
+        if (res.yearlySchedule.size >= 2) {
+            AnalyticsCard(
+                title = "Amortization: Principal vs Interest",
+                subtitle = "Yearly payment split across $termYears years"
+            ) {
+                StackedBarTrendChart(
+                    points = res.yearlySchedule.map {
+                        StackedBarPoint("Y${it.year}", it.principalPaid, it.interestPaid)
+                    },
+                    primaryLabel = "Principal",
+                    primaryColor = TvPrimary,
+                    secondaryLabel = "Interest",
+                    secondaryColor = TvWarning
+                )
+            }
+
+            AnalyticsCard(
+                title = "Remaining Loan Balance",
+                subtitle = "Projected payoff curve to $0"
+            ) {
+                val balances = listOf(res.loanAmount) + res.yearlySchedule.map { it.endingBalance }
+                val labels = listOf("Start") + res.yearlySchedule.map { "Y${it.year}" }
+                AreaLineChart(
+                    values = balances,
+                    labels = labels,
+                    lineColor = TvSecondary,
+                    primaryLegend = "Balance"
+                )
+            }
+
+            val maxInterest = maxOf(res.totalInterestPaid, res.altTotalInterest, 1.0)
+            AnalyticsCard(
+                title = "Term Interest Comparison",
+                subtitle = "$termYears-year vs ${res.altTermYears}-year total interest cost"
+            ) {
+                HorizontalProgressBars(
+                    items = listOf(
+                        BarMetricItem(
+                            label = "$termYears-yr (${FinancialEngine.formatUsd(res.monthlyPrincipalAndInterest)}/mo)",
+                            value = res.totalInterestPaid,
+                            displayValue = compactFormatNumber(res.totalInterestPaid),
+                            color = TvPrimary,
+                            maxOverride = maxInterest
+                        ),
+                        BarMetricItem(
+                            label = "${res.altTermYears}-yr (${FinancialEngine.formatUsd(res.altMonthlyPI)}/mo)",
+                            value = res.altTotalInterest,
+                            displayValue = compactFormatNumber(res.altTotalInterest),
+                            color = TvSuccess,
+                            maxOverride = maxInterest
+                        )
+                    )
+                )
+            }
+        }
     }
 }
 
@@ -339,13 +418,16 @@ fun LoanCalculatorWorkspace(
     var months by remember { mutableStateOf("60") }
     var extra by remember { mutableStateOf("100") }
 
-    val res = remember(principal, rate, months, extra) {
-        FinancialEngine.calculateLoan(
-            principal = principal.toDoubleOrNull() ?: 0.0,
-            annualRatePercent = rate.toDoubleOrNull() ?: 0.0,
-            termMonths = months.toIntOrNull() ?: 12,
-            extraMonthlyPayment = extra.toDoubleOrNull() ?: 0.0
-        )
+    val safePrincipal = principal.toDoubleOrNull() ?: 0.0
+    val safeRate = rate.toDoubleOrNull() ?: 0.0
+    val safeMonths = months.toIntOrNull() ?: 12
+    val safeExtra = extra.toDoubleOrNull() ?: 0.0
+
+    val res = remember(safePrincipal, safeRate, safeMonths, safeExtra) {
+        FinancialEngine.calculateLoan(safePrincipal, safeRate, safeMonths, safeExtra)
+    }
+    val baseRes = remember(safePrincipal, safeRate, safeMonths) {
+        FinancialEngine.calculateLoan(safePrincipal, safeRate, safeMonths, 0.0)
     }
     val rows = listOf(
         "Total Interest Paid" to FinancialEngine.formatUsd(res.totalInterest),
@@ -369,6 +451,58 @@ fun LoanCalculatorWorkspace(
             onSaveReport = onSaveReport,
             onToast = onToast
         )
+
+        if (safePrincipal > 0.0) {
+            AnalyticsCard(
+                title = "Total Cost Split",
+                subtitle = "Principal borrowed vs interest paid"
+            ) {
+                DonutBreakdownChart(
+                    slices = listOf(
+                        ChartSlice("Principal", safePrincipal, TvPrimary, compactFormatNumber(safePrincipal)),
+                        ChartSlice("Interest", res.totalInterest, TvWarning, compactFormatNumber(res.totalInterest))
+                    ),
+                    centerValue = compactFormatNumber(res.totalPayment),
+                    centerLabel = "total cost"
+                )
+            }
+        }
+
+        if (res.yearlySchedule.isNotEmpty()) {
+            AnalyticsCard(
+                title = "Payoff Balance Curve",
+                subtitle = "With vs without extra monthly payment"
+            ) {
+                val withExtra = listOf(safePrincipal) + res.yearlySchedule.map { it.endingBalance }
+                val baseline = listOf(safePrincipal) + baseRes.yearlySchedule.map { it.endingBalance }
+                val maxLen = maxOf(withExtra.size, baseline.size)
+                val labels = (0 until maxLen).map { if (it == 0) "Start" else "Y$it" }
+                AreaLineChart(
+                    values = withExtra,
+                    labels = labels,
+                    lineColor = TvSuccess,
+                    secondaryValues = if (safeExtra > 0.0 && baseline.size >= 2) baseline else null,
+                    secondaryColor = TvWarning,
+                    primaryLegend = if (safeExtra > 0.0) "With Extra" else "Balance",
+                    secondaryLegend = if (safeExtra > 0.0) "Standard" else null
+                )
+            }
+        }
+
+        if (safeExtra > 0.0 && baseRes.totalInterest > 0.0) {
+            AnalyticsCard(
+                title = "Extra Payment Interest Impact",
+                subtitle = "Saves ${FinancialEngine.formatUsd(res.interestSavedWithExtra)} & ${res.monthsSavedWithExtra} months"
+            ) {
+                val maxI = maxOf(baseRes.totalInterest, res.totalInterest, 1.0)
+                HorizontalProgressBars(
+                    items = listOf(
+                        BarMetricItem("Standard Payoff", baseRes.totalInterest, compactFormatNumber(baseRes.totalInterest), TvWarning, maxI),
+                        BarMetricItem("With +$${safeExtra.roundToInt()}/mo", res.totalInterest, compactFormatNumber(res.totalInterest), TvSuccess, maxI)
+                    )
+                )
+            }
+        }
     }
 }
 
@@ -437,6 +571,51 @@ fun UsTaxCalculatorWorkspace(
             onSaveReport = onSaveReport,
             onToast = onToast
         )
+
+        if (res.grossIncome > 0.0) {
+            val ficaTotal = res.socialSecurityTax + res.medicareTax + res.additionalMedicareTax
+            AnalyticsCard(
+                title = "Where Your Income Goes",
+                subtitle = "Effective tax rate: ${FinancialEngine.formatPercent(res.effectiveTaxRate)}"
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KpiMetricTile("Take-Home", compactFormatNumber(res.netAnnualIncome), TvSuccess, Modifier.weight(1f), "${compactFormatNumber(res.netMonthlyIncome)}/mo")
+                    KpiMetricTile("Total Tax", compactFormatNumber(res.totalTax), TvError, Modifier.weight(1f), "Marginal ${res.marginalFederalRate.toInt()}%")
+                }
+                DonutBreakdownChart(
+                    slices = listOf(
+                        ChartSlice("Take-Home", res.netAnnualIncome, TvSuccess, compactFormatNumber(res.netAnnualIncome)),
+                        ChartSlice("Federal Tax", res.federalIncomeTax, TvPrimary, compactFormatNumber(res.federalIncomeTax)),
+                        ChartSlice("FICA", ficaTotal, TvWarning, compactFormatNumber(ficaTotal)),
+                        ChartSlice("${res.state.code} State", res.stateIncomeTax, TvSecondary, compactFormatNumber(res.stateIncomeTax)),
+                        ChartSlice("Pre-Tax 401k", res.preTaxDeductions, Color(0xFF8B5CF6), compactFormatNumber(res.preTaxDeductions))
+                    ),
+                    centerValue = "${String.format(Locale.US, "%.1f", res.effectiveTaxRate)}%",
+                    centerLabel = "eff. tax"
+                )
+            }
+        }
+
+        if (res.federalBreakdown.isNotEmpty()) {
+            val maxSlice = res.federalBreakdown.maxOfOrNull { it.second }?.coerceAtLeast(1.0) ?: 1.0
+            AnalyticsCard(
+                title = "2025 Federal Bracket Slices",
+                subtitle = "Progressive tax owed inside each bracket"
+            ) {
+                HorizontalProgressBars(
+                    items = res.federalBreakdown.mapIndexed { idx, (label, amount) ->
+                        val palette = listOf(TvSuccess, TvSecondary, TvPrimary, TvWarning, TvError)
+                        BarMetricItem(
+                            label = label,
+                            value = amount,
+                            displayValue = FinancialEngine.formatUsd(amount),
+                            color = palette[idx % palette.size],
+                            maxOverride = maxSlice
+                        )
+                    }
+                )
+            }
+        }
     }
 }
 
@@ -452,14 +631,54 @@ fun BmiCalculatorWorkspace(
     var heightCm by remember { mutableStateOf("178") }
 
     val res = remember(imperial, weight, feet, inches, heightCm) {
-        if (imperial) HealthAndUnitEngine.calculateBmiImperial(weight.toDoubleOrNull() ?: 165.0, feet.toDoubleOrNull() ?: 5.0, inches.toDoubleOrNull() ?: 10.0)
-        else HealthAndUnitEngine.calculateBmiMetric(weight.toDoubleOrNull() ?: 75.0, heightCm.toDoubleOrNull() ?: 178.0)
+        if (imperial) HealthAndUnitEngine.calculateBmiImperial(
+            weight.toDoubleOrNull() ?: 165.0,
+            feet.toDoubleOrNull() ?: 5.0,
+            inches.toDoubleOrNull() ?: 10.0
+        )
+        else HealthAndUnitEngine.calculateBmiMetric(
+            weight.toDoubleOrNull() ?: 75.0,
+            heightCm.toDoubleOrNull() ?: 178.0
+        )
+    }
+
+    val statusColor = when {
+        res.bmi < 18.5 -> TvSecondary
+        res.bmi < 25.0 -> TvSuccess
+        res.bmi < 30.0 -> TvWarning
+        else -> TvError
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = imperial, onClick = { imperial = true; weight = "165" }, label = { Text("US (lb / ft)") })
-            FilterChip(selected = !imperial, onClick = { imperial = false; weight = "75" }, label = { Text("Metric (kg / cm)") })
+            FilterChip(
+                selected = imperial,
+                onClick = {
+                    if (!imperial) {
+                        val kg = weight.toDoubleOrNull() ?: 75.0
+                        val cm = heightCm.toDoubleOrNull() ?: 178.0
+                        val totalIn = cm / 2.54
+                        weight = String.format(Locale.US, "%.0f", kg * 2.20462)
+                        feet = (totalIn.toInt() / 12).toString()
+                        inches = String.format(Locale.US, "%.0f", totalIn % 12)
+                        imperial = true
+                    }
+                },
+                label = { Text("US (lb / ft)") }
+            )
+            FilterChip(
+                selected = !imperial,
+                onClick = {
+                    if (imperial) {
+                        val lb = weight.toDoubleOrNull() ?: 165.0
+                        val totalIn = (feet.toDoubleOrNull() ?: 5.0) * 12.0 + (inches.toDoubleOrNull() ?: 10.0)
+                        weight = String.format(Locale.US, "%.1f", lb * 0.45359237)
+                        heightCm = String.format(Locale.US, "%.0f", totalIn * 2.54)
+                        imperial = false
+                    }
+                },
+                label = { Text("Metric (kg / cm)") }
+            )
         }
         if (imperial) {
             NumField("Weight (lbs)", weight) { weight = it }
@@ -471,26 +690,46 @@ fun BmiCalculatorWorkspace(
             NumField("Weight (kg)", weight) { weight = it }
             NumField("Height (cm)", heightCm) { heightCm = it }
         }
-        // Simple BMI arc gauge
-        Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-            Column(modifier = Modifier.fillMaxWidth().padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Canvas(modifier = Modifier.size(width = 200.dp, height = 104.dp)) {
-                    val stroke = Stroke(width = 22f, cap = StrokeCap.Round)
-                    val arcSize = Size(size.width - 32f, size.width - 32f)
-                    val topLeft = Offset(16f, 16f)
-                    drawArc(Color(0xFFE8EAF2), 180f, 180f, false, topLeft, arcSize, style = stroke)
-                    val color = when {
-                        res.bmi < 18.5 -> TvSecondary
-                        res.bmi < 25.0 -> TvSuccess
-                        res.bmi < 30.0 -> TvWarning
-                        else -> Color(0xFFEF4444)
-                    }
-                    drawArc(color, 180f, 180f * res.gaugeFraction, false, topLeft, arcSize, style = stroke)
+
+        AnalyticsCard(
+            title = "BMI Health Spectrum",
+            subtitle = "Healthy range: ${res.healthyRangeDisplay}"
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Bottom
+            ) {
+                Text(
+                    String.format(Locale.US, "%.1f", res.bmi),
+                    style = MaterialTheme.typography.headlineLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = statusColor
+                )
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = statusColor.copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        res.category,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = statusColor,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                    )
                 }
-                Text(String.format(Locale.US, "%.1f", res.bmi), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
-                Text(res.category, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             }
+            SpectrumMeterBar(
+                fraction = ((res.bmi - 12.0) / 30.0).toFloat().coerceIn(0f, 1f),
+                segments = listOf(
+                    "<18.5 Low" to TvSecondary,
+                    "18.5–25 OK" to TvSuccess,
+                    "25–30 Over" to TvWarning,
+                    "30+ Obese" to TvError
+                )
+            )
         }
+
         val rows = listOf("Category" to res.category, "Healthy Weight Range" to res.healthyRangeDisplay)
         ResultCard(
             headlineLabel = "Body Mass Index (BMI)",
@@ -498,104 +737,6 @@ fun BmiCalculatorWorkspace(
             rows = rows,
             note = "Informational screening metric only — not medical advice.",
             copyPayload = "BMI: ${String.format(Locale.US, "%.1f", res.bmi)} (${res.category})\nHealthy Range: ${res.healthyRangeDisplay}",
-            onSaveReport = onSaveReport,
-            onToast = onToast
-        )
-    }
-}
-
-@Composable
-fun GenericCalculatorWorkspace(
-    tool: ToolDefinition,
-    onSaveReport: (String, String, String) -> Unit,
-    onToast: (String) -> Unit
-) {
-    val slug = (tool.name + " " + tool.slug).lowercase()
-    var v1 by remember(tool.id) { mutableStateOf(if ("prime" in slug) "97" else if ("hour" in slug) "42" else if ("tip" in slug) "84.50" else "10000") }
-    var v2 by remember(tool.id) { mutableStateOf(if ("tip" in slug) "18" else if ("hour" in slug) "40" else "7.5") }
-    var v3 by remember(tool.id) { mutableStateOf(if ("tip" in slug) "3" else "10") }
-    var v4 by remember(tool.id) { mutableStateOf("300") }
-    var listRaw by remember(tool.id) { mutableStateOf("12, 18, 22, 24, 30, 34") }
-    var platform by remember(tool.id) { mutableStateOf("Etsy") }
-    var isMale by remember(tool.id) { mutableStateOf(true) }
-
-    val result: GenericCalcResult = when {
-        "compound" in slug || "savings" in slug || "cd " in slug || "invest" in slug ->
-            FinancialEngine.compoundInterest(v1.toDoubleOrNull() ?: 0.0, v4.toDoubleOrNull() ?: 0.0, v2.toDoubleOrNull() ?: 0.0, v3.toIntOrNull() ?: 10)
-        "simple interest" in slug ->
-            FinancialEngine.simpleInterest(v1.toDoubleOrNull() ?: 0.0, v2.toDoubleOrNull() ?: 0.0, v3.toDoubleOrNull() ?: 1.0)
-        "roi" in slug || "cagr" in slug ->
-            FinancialEngine.roi(v1.toDoubleOrNull() ?: 1.0, v4.toDoubleOrNull() ?: 15000.0, v3.toDoubleOrNull() ?: 5.0)
-        "401" in slug || "retire" in slug || "ira" in slug ->
-            FinancialEngine.retirement401k(v1.toDoubleOrNull() ?: 0.0, v4.toDoubleOrNull() ?: 95000.0, v2.toDoubleOrNull() ?: 8.0, 4.0, 7.0, v3.toIntOrNull() ?: 25)
-        "credit" in slug || "debt" in slug || "payoff" in slug ->
-            FinancialEngine.creditCardPayoff(v1.toDoubleOrNull() ?: 5000.0, v2.toDoubleOrNull() ?: 21.9, v4.toDoubleOrNull() ?: 200.0)
-        "budget" in slug || "50/30" in slug ->
-            FinancialEngine.budget503020(v1.toDoubleOrNull() ?: 5000.0)
-        "percent" in slug || "discount" in slug ->
-            FinancialEngine.percentage(v2.toDoubleOrNull() ?: 15.0, v1.toDoubleOrNull() ?: 200.0)
-        "stat" in slug || "mean" in slug || "average" in slug || "median" in slug ->
-            FinancialEngine.statsFromList(listRaw)
-        "prime" in slug || "factor" in slug ->
-            FinancialEngine.primeCheck(v1.toLongOrNull() ?: 97L)
-        "margin" in slug || "markup" in slug || "profit" in slug ->
-            FinancialEngine.profitAndMargin(v1.toDoubleOrNull() ?: 25.0, v2.toDoubleOrNull() ?: 60.0, v3.toDoubleOrNull() ?: 100.0)
-        "hourly" in slug || "salary" in slug || "paycheck" in slug || "wage" in slug ->
-            FinancialEngine.hourlyToSalary(v1.toDoubleOrNull() ?: 42.0, v2.toDoubleOrNull() ?: 40.0)
-        "tip" in slug || "split" in slug ->
-            FinancialEngine.tipSplit(v1.toDoubleOrNull() ?: 84.5, v2.toDoubleOrNull() ?: 18.0, v3.toIntOrNull() ?: 3)
-        "etsy" in slug || "ebay" in slug || "amazon" in slug || "stripe" in slug || "fee" in slug || "marketplace" in slug ->
-            TextDevSecurityEngine.calculateMarketplaceFees(platform, v2.toDoubleOrNull() ?: 49.99, v1.toDoubleOrNull() ?: 15.0, v3.toDoubleOrNull() ?: 6.0)
-        "youtube" in slug || "creator" in slug || "rpm" in slug ->
-            TextDevSecurityEngine.calculateYoutubeRevenue(v1.toDoubleOrNull() ?: 100000.0, v2.toDoubleOrNull() ?: 4.5)
-        "cap rate" in slug || "rental" in slug || "noi" in slug ->
-            TextDevSecurityEngine.calculateCapRate(v1.toDoubleOrNull() ?: 36000.0, v2.toDoubleOrNull() ?: 11000.0, v3.toDoubleOrNull() ?: 350000.0)
-        tool.categoryId == "health" ->
-            HealthAndUnitEngine.calculateHealthSuite(v1.toDoubleOrNull() ?: 165.0, v2.toDoubleOrNull() ?: 69.0, v3.toIntOrNull() ?: 32, isMale, 1.55)
-        else ->
-            FinancialEngine.compoundInterest(v1.toDoubleOrNull() ?: 10000.0, v4.toDoubleOrNull() ?: 250.0, v2.toDoubleOrNull() ?: 7.0, v3.toIntOrNull() ?: 10)
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        when {
-            "stat" in slug || "mean" in slug || "average" in slug ->
-                OutlinedTextField(value = listRaw, onValueChange = { listRaw = it }, label = { Text("Numbers (comma separated)") }, minLines = 2, modifier = Modifier.fillMaxWidth())
-            "etsy" in slug || "ebay" in slug || "amazon" in slug || "stripe" in slug || "fee" in slug -> {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf("Etsy", "eBay", "Amazon", "Stripe").forEach { p ->
-                        FilterChip(selected = platform == p, onClick = { platform = p }, label = { Text(p) })
-                    }
-                }
-                NumField("Item Cost ($)", v1) { v1 = it }
-                NumField("Sale Price ($)", v2) { v2 = it }
-                NumField("Shipping Cost ($)", v3) { v3 = it }
-            }
-            tool.categoryId == "health" -> {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = isMale, onClick = { isMale = true }, label = { Text("Male") })
-                    FilterChip(selected = !isMale, onClick = { isMale = false }, label = { Text("Female") })
-                }
-                NumField("Weight (lbs)", v1) { v1 = it }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumField("Height (in)", v2, Modifier.weight(1f)) { v2 = it }
-                    NumField("Age (yrs)", v3, Modifier.weight(1f)) { v3 = it }
-                }
-            }
-            else -> {
-                NumField("Primary Value", v1) { v1 = it }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    NumField("Rate / Second Value", v2, Modifier.weight(1f)) { v2 = it }
-                    NumField("Years / Count", v3, Modifier.weight(1f)) { v3 = it }
-                }
-                NumField("Monthly / Extra Value", v4) { v4 = it }
-            }
-        }
-        ResultCard(
-            headlineLabel = result.headlineLabel,
-            headlineValue = result.headlineValue,
-            rows = result.breakdown,
-            note = result.formulaNote,
-            copyPayload = "${result.headlineLabel}: ${result.headlineValue}\n" + result.breakdown.joinToString("\n") { "${it.first}: ${it.second}" },
             onSaveReport = onSaveReport,
             onToast = onToast
         )

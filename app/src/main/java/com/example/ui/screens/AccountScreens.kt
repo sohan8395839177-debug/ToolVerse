@@ -29,9 +29,11 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.DoneAll
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Feedback
 import androidx.compose.material.icons.outlined.Gavel
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.PhotoCamera
 import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.VolunteerActivism
 import androidx.compose.material3.Button
@@ -70,6 +72,7 @@ import androidx.compose.ui.draw.shadow
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.GradientPrimaryButton
 import com.example.ui.components.Icon3DBadge
+import com.example.ui.components.ProfileAvatar
 import androidx.compose.ui.res.stringResource
 import com.example.R
 import com.example.ads.CollapsibleBannerAdSlot
@@ -94,6 +97,7 @@ fun AccountScreen(
     onOpenBilling: () -> Unit,
     onOpenAdmin: () -> Unit,
     onOpenLegal: () -> Unit,
+    onOpenEditProfile: () -> Unit = {},
     onSubmitFeedback: (String, String) -> Unit,
     onSignOut: () -> Unit,
     isGuestMode: Boolean = false,
@@ -129,29 +133,33 @@ fun AccountScreen(
                 Row(modifier = Modifier.fillMaxWidth().padding(18.dp), verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .size(62.dp)
+                            .size(66.dp)
                             .clip(CircleShape)
-                            .background(TvGradients.Primary)
-                            .padding(2.5.dp),
-                        contentAlignment = Alignment.Center
+                            .clickable(onClick = onOpenEditProfile)
+                            .testTag("account_avatar_edit_btn")
                     ) {
-                        if (!photoUrl.isNullOrBlank()) {
-                            AsyncImage(
-                                model = photoUrl,
-                                contentDescription = "Avatar",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize().clip(CircleShape)
-                            )
-                        } else {
-                            Box(
-                                modifier = Modifier.fillMaxSize().clip(CircleShape).background(MaterialTheme.colorScheme.surface),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    displayName.firstOrNull()?.uppercase() ?: "T",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
+                        ProfileAvatar(
+                            displayName = displayName,
+                            photoSource = photoUrl,
+                            size = 64.dp,
+                            ringWidth = 2.5.dp,
+                            initialStyle = MaterialTheme.typography.titleLarge,
+                            contentDescription = "Edit profile photo"
+                        )
+                        Surface(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .size(24.dp),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.surface)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = Icons.Outlined.PhotoCamera,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(13.dp)
                                 )
                             }
                         }
@@ -160,10 +168,34 @@ fun AccountScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(displayName.ifBlank { "ToolVerse User" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            if (isGuestMode) "Local Mode • No login required" else (email ?: "Google Account"),
+                            when {
+                                !email.isNullOrBlank() -> email
+                                isGuestMode -> "Local Mode • No login required"
+                                else -> "Google Account"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        val detailLine = listOfNotNull(
+                            profile?.location?.takeIf { it.isNotBlank() },
+                            profile?.phone?.takeIf { it.isNotBlank() }
+                        ).joinToString(" • ")
+                        if (detailLine.isNotBlank()) {
+                            Text(
+                                text = detailLine,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        val bioText = profile?.bio?.takeIf { it.isNotBlank() }
+                        if (bioText != null) {
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = bioText,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                         Spacer(Modifier.height(6.dp))
                         Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(9.dp)) {
                             Text(
@@ -178,6 +210,16 @@ fun AccountScreen(
                                 modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
                             )
                         }
+                    }
+                    IconButton(
+                        onClick = onOpenEditProfile,
+                        modifier = Modifier.testTag("account_edit_profile_icon_btn")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = "Edit profile",
+                            tint = MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
             }
@@ -198,7 +240,8 @@ fun AccountScreen(
                         }
                         Switch(checked = isDarkMode, onCheckedChange = { onToggleDarkMode() }, modifier = Modifier.testTag("settings_dark_switch"))
                     }
-                    AccountRow(Icons.Outlined.Notifications, TvPrimary, "Notifications", "Alerts & saved report activity", onOpenNotifications)
+                    AccountRow(Icons.Outlined.Edit, TvPrimary, "Edit Profile", "Change photo, name, phone, location & bio", onOpenEditProfile)
+                    AccountRow(Icons.Outlined.Notifications, TvSecondary, "Notifications", "Alerts & saved report activity", onOpenNotifications)
                     AccountRow(Icons.Outlined.CreditCard, TvSecondary, "Plans & Billing", "Compare Free, Pro & Business tiers", onOpenBilling)
                     AccountRow(Icons.Outlined.AdminPanelSettings, TvSuccess, "Tool Registry Console", "Inspect 250 tools & toggle visibility", onOpenAdmin)
                     AccountRow(Icons.Outlined.Gavel, TvWarning, "Privacy & Disclaimers", "Local processing, IRS & AI notices", onOpenLegal)
